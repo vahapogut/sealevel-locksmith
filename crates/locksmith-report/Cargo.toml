@@ -1,0 +1,13 @@
+[package]
+name = "locksmith-report"
+description = "Report rendering (JSON, Markdown) for Sealevel Locksmith."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+locksmith-analyzer = { path = "../locksmith-analyzer" }
+serde_json.workspace = true
+anyhow.workspace = true

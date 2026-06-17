@@ -1,0 +1,18 @@
+[package]
+name = "locksmith-cli"
+description = "Command-line interface for Sealevel Locksmith."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "locksmith"
+path = "src/main.rs"
+
+[dependencies]
+locksmith-analyzer = { path = "../locksmith-analyzer" }
+locksmith-report = { path = "../locksmith-report" }
+clap.workspace = true
+anyhow.workspace = true

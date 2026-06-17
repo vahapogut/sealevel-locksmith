@@ -1,0 +1,14 @@
+/target
+**/*.rs.bk
+Cargo.lock.bak
+*.pdb
+
+# Editor / OS noise
+.idea/
+.vscode/
+.DS_Store
+
+# Local scan artifacts
+/locksmith-report.json
+/locksmith-report.md
+/locksmith-baseline.json
