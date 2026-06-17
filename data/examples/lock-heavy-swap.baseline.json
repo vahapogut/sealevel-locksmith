@@ -1,0 +1,62 @@
+{
+  "schema_version": "0.1.0",
+  "generated_at": "2026-06-17T21:52:03.7189006Z",
+  "project_path": "examples/lock-heavy-swap",
+  "instructions": [
+    {
+      "name": "swap",
+      "accounts_struct": "Swap",
+      "accounts_total": 11,
+      "writable_accounts": 9,
+      "readonly_accounts": 2,
+      "lock_score": 100,
+      "label": "high",
+      "accounts": [
+        {
+          "name": "pool_config",
+          "mutable": true
+        },
+        {
+          "name": "pool_authority",
+          "mutable": false
+        },
+        {
+          "name": "user_source",
+          "mutable": true
+        },
+        {
+          "name": "user_destination",
+          "mutable": true
+        },
+        {
+          "name": "pool_source_vault",
+          "mutable": true
+        },
+        {
+          "name": "pool_destination_vault",
+          "mutable": true
+        },
+        {
+          "name": "lp_mint",
+          "mutable": true
+        },
+        {
+          "name": "fee_account",
+          "mutable": true
+        },
+        {
+          "name": "oracle",
+          "mutable": true
+        },
+        {
+          "name": "token_program",
+          "mutable": true
+        },
+        {
+          "name": "system_program",
+          "mutable": false
+        }
+      ]
+    }
+  ]
+}

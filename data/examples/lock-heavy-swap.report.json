@@ -1,0 +1,234 @@
+{
+  "schema_version": "0.1.0",
+  "project": {
+    "path": "examples/lock-heavy-swap"
+  },
+  "summary": {
+    "instructions_total": 1,
+    "accounts_total": 11,
+    "writable_accounts_total": 9,
+    "high_lock_instructions": 1,
+    "warnings_total": 3
+  },
+  "instructions": [
+    {
+      "name": "swap",
+      "accounts_struct": "Swap",
+      "accounts_total": 11,
+      "writable_accounts": 9,
+      "readonly_accounts": 2,
+      "signers": 1,
+      "program_accounts": 2,
+      "sysvar_accounts": 0,
+      "unchecked_accounts": 0,
+      "remaining_accounts_usage": false,
+      "lock_score": 100,
+      "label": "high",
+      "accounts": [
+        {
+          "name": "pool_config",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "pool_authority",
+          "type_name": "Signer",
+          "mutable": false,
+          "signer": true,
+          "classification": "signer"
+        },
+        {
+          "name": "user_source",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "user_destination",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "pool_source_vault",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "pool_destination_vault",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "lp_mint",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "fee_account",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "oracle",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "token_program",
+          "type_name": "Program",
+          "mutable": true,
+          "signer": false,
+          "classification": "program"
+        },
+        {
+          "name": "system_program",
+          "type_name": "Program",
+          "mutable": false,
+          "signer": false,
+          "classification": "program"
+        }
+      ],
+      "warnings": [
+        {
+          "rule": "LOCK002",
+          "severity": "medium",
+          "message": "Instruction has 9 writable accounts (budget 6); this instruction is lock-heavy.",
+          "instruction": "swap"
+        },
+        {
+          "rule": "LOCK003",
+          "severity": "high",
+          "account": "token_program",
+          "message": "Account 'token_program' appears to be a program/interface account but is marked mutable.",
+          "instruction": "swap"
+        },
+        {
+          "rule": "LOCK009",
+          "severity": "medium",
+          "message": "Instruction lock_score is high (100); consider reducing writable accounts.",
+          "instruction": "swap"
+        }
+      ]
+    }
+  ],
+  "accounts_structs": [
+    {
+      "name": "Swap",
+      "fields": [
+        {
+          "name": "pool_config",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "pool_authority",
+          "type_name": "Signer",
+          "mutable": false,
+          "signer": true,
+          "classification": "signer"
+        },
+        {
+          "name": "user_source",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "user_destination",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "pool_source_vault",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "pool_destination_vault",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "lp_mint",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "fee_account",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "oracle",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "token_program",
+          "type_name": "Program",
+          "mutable": true,
+          "signer": false,
+          "classification": "program"
+        },
+        {
+          "name": "system_program",
+          "type_name": "Program",
+          "mutable": false,
+          "signer": false,
+          "classification": "program"
+        }
+      ]
+    }
+  ],
+  "warnings": [
+    {
+      "rule": "LOCK002",
+      "severity": "medium",
+      "message": "Instruction has 9 writable accounts (budget 6); this instruction is lock-heavy.",
+      "instruction": "swap"
+    },
+    {
+      "rule": "LOCK003",
+      "severity": "high",
+      "account": "token_program",
+      "message": "Account 'token_program' appears to be a program/interface account but is marked mutable.",
+      "instruction": "swap"
+    },
+    {
+      "rule": "LOCK009",
+      "severity": "medium",
+      "message": "Instruction lock_score is high (100); consider reducing writable accounts.",
+      "instruction": "swap"
+    }
+  ]
+}

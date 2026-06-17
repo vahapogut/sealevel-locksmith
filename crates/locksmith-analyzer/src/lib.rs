@@ -10,6 +10,8 @@
 //! a performance guarantee.
 
 pub mod accounts;
+pub mod baseline;
+pub mod diff;
 pub mod handlers;
 pub mod model;
 pub mod parser;

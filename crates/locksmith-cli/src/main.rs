@@ -6,12 +6,16 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 
 use locksmith_analyzer::analyze;
+use locksmith_analyzer::baseline::{self, Baseline};
+use locksmith_analyzer::diff::{self, DiffOutcome};
 use locksmith_analyzer::model::Report;
+use locksmith_analyzer::rules::{self, RuleDoc, RuleStatus};
 use locksmith_report::json::to_json_string;
+use locksmith_report::markdown::to_markdown;
 
 #[derive(Parser)]
 #[command(
@@ -26,27 +30,39 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Scan an Anchor program directory and report its Accounts structs.
+    /// Scan an Anchor program directory and report its account footprint.
     Scan {
         /// Path to the Anchor program directory.
         path: PathBuf,
         /// Output format.
         #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
         output: OutputFormat,
+        /// Write the rendered report to a file instead of stdout.
+        #[arg(long)]
+        save: Option<PathBuf>,
     },
-    /// Create a baseline JSON file (planned for a later phase).
+    /// Create a baseline JSON file for use with `check`.
     Baseline {
         /// Path to the Anchor program directory.
         path: PathBuf,
+        /// Output baseline file.
+        #[arg(long)]
+        out: PathBuf,
     },
-    /// Compare against a baseline (planned for a later phase).
+    /// Compare the current footprint against a baseline (LOCK008).
     Check {
         /// Path to the Anchor program directory.
         path: PathBuf,
+        /// Baseline file to compare against.
+        #[arg(long)]
+        baseline: PathBuf,
+        /// Exit non-zero when a medium/high regression is detected.
+        #[arg(long)]
+        fail_on_regression: bool,
     },
-    /// Explain a rule by id, e.g. LOCK001 (planned for a later phase).
+    /// Explain a rule by code, e.g. LOCK008.
     Explain {
-        /// Rule identifier.
+        /// Rule code (e.g. LOCK002).
         rule: String,
     },
 }
@@ -55,6 +71,7 @@ enum Commands {
 enum OutputFormat {
     Text,
     Json,
+    Markdown,
 }
 
 fn main() -> ExitCode {
@@ -70,57 +87,161 @@ fn main() -> ExitCode {
 fn run() -> Result<ExitCode> {
     let cli = Cli::parse();
     match cli.command {
-        Commands::Scan { path, output } => {
+        Commands::Scan { path, output, save } => {
             let report = analyze(&path)?;
-            match output {
-                OutputFormat::Json => println!("{}", to_json_string(&report)?),
-                OutputFormat::Text => print_text(&report),
+            let rendered = match output {
+                OutputFormat::Json => to_json_string(&report)?,
+                OutputFormat::Markdown => to_markdown(&report),
+                OutputFormat::Text => render_text(&report),
+            };
+            if let Some(file) = save {
+                std::fs::write(&file, &rendered)
+                    .with_context(|| format!("failed to write {}", file.display()))?;
+                println!("Saved report to {}", file.display());
+            } else {
+                println!("{rendered}");
             }
             Ok(ExitCode::SUCCESS)
         }
-        Commands::Baseline { .. } | Commands::Check { .. } | Commands::Explain { .. } => {
-            eprintln!("this subcommand is not implemented yet in the v0.1 first pass");
-            Ok(ExitCode::FAILURE)
+        Commands::Baseline { path, out } => {
+            let report = analyze(&path)?;
+            let baseline = Baseline::from_report(&report, baseline::now_iso8601());
+            baseline::save(&baseline, &out)?;
+            println!(
+                "Saved baseline for {} instruction(s) to {}",
+                baseline.instructions.len(),
+                out.display()
+            );
+            Ok(ExitCode::SUCCESS)
         }
+        Commands::Check {
+            path,
+            baseline: baseline_path,
+            fail_on_regression,
+        } => {
+            let baseline = baseline::load(&baseline_path)?;
+            let report = analyze(&path)?;
+            let outcome = diff::diff(&baseline, &report);
+            print_diff(&outcome);
+
+            let failing = diff::has_failing_regression(&outcome.regressions);
+            if fail_on_regression && failing {
+                Ok(ExitCode::FAILURE)
+            } else {
+                Ok(ExitCode::SUCCESS)
+            }
+        }
+        Commands::Explain { rule } => match rules::explain(&rule) {
+            Some(doc) => {
+                print_rule_doc(&doc);
+                Ok(ExitCode::SUCCESS)
+            }
+            None => {
+                eprintln!(
+                    "error: unknown rule '{}'. Known rules: {}.",
+                    rule,
+                    rules::all_rule_codes().join(", ")
+                );
+                Ok(ExitCode::FAILURE)
+            }
+        },
     }
 }
 
-fn print_text(report: &Report) {
-    println!("Sealevel Locksmith — scan of {}", report.project.path);
-    println!("Instructions: {}", report.summary.instructions_total);
-    println!(
+fn render_text(report: &Report) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+
+    let _ = writeln!(out, "Sealevel Locksmith — scan of {}", report.project.path);
+    let _ = writeln!(out, "Instructions: {}", report.summary.instructions_total);
+    let _ = writeln!(
+        out,
         "Writable accounts: {} | Warnings: {}",
         report.summary.writable_accounts_total, report.summary.warnings_total
     );
 
     for ix in &report.instructions {
-        let label = format!("{:?}", ix.label).to_lowercase();
-        println!();
-        println!(
+        let _ = writeln!(out);
+        let _ = writeln!(
+            out,
             "  {} [struct {}]  writable={} score={} ({})",
-            ix.name, ix.accounts_struct, ix.writable_accounts, ix.lock_score, label
+            ix.name,
+            ix.accounts_struct,
+            ix.writable_accounts,
+            ix.lock_score,
+            format!("{:?}", ix.label).to_lowercase()
         );
         for w in &ix.warnings {
-            let sev = format!("{:?}", w.severity).to_lowercase();
-            println!("    - {} ({sev}): {}", w.rule, w.message);
+            let _ = writeln!(
+                out,
+                "    - {} ({}): {}",
+                w.rule,
+                format!("{:?}", w.severity).to_lowercase(),
+                w.message
+            );
         }
     }
 
-    // Project-level warnings without an instruction context (e.g. LOCK010).
-    let orphan_warnings: Vec<_> = report
+    let orphans: Vec<_> = report
         .warnings
         .iter()
         .filter(|w| w.instruction.is_none())
         .collect();
-    if !orphan_warnings.is_empty() {
-        println!();
-        println!("  Project-level warnings:");
-        for w in orphan_warnings {
-            let sev = format!("{:?}", w.severity).to_lowercase();
-            println!("    - {} ({sev}): {}", w.rule, w.message);
+    if !orphans.is_empty() {
+        let _ = writeln!(out);
+        let _ = writeln!(out, "  Project-level warnings:");
+        for w in orphans {
+            let _ = writeln!(
+                out,
+                "    - {} ({}): {}",
+                w.rule,
+                format!("{:?}", w.severity).to_lowercase(),
+                w.message
+            );
         }
     }
 
+    let _ = writeln!(out);
+    let _ = write!(
+        out,
+        "Note: lock_score is an account-lock footprint signal, not a security score."
+    );
+    out
+}
+
+fn print_diff(outcome: &DiffOutcome) {
+    if outcome.regressions.is_empty() {
+        println!("No account-footprint regressions detected.");
+    } else {
+        println!("Account-footprint changes ({}):", outcome.regressions.len());
+        for w in &outcome.regressions {
+            println!(
+                "  - {} ({}): {}",
+                w.rule,
+                format!("{:?}", w.severity).to_lowercase(),
+                w.message
+            );
+        }
+    }
+    for removed in &outcome.removed {
+        println!("  (info) Instruction '{removed}' was removed since the baseline.");
+    }
+}
+
+fn print_rule_doc(doc: &RuleDoc) {
+    let status = match doc.status {
+        RuleStatus::Implemented => "implemented",
+        RuleStatus::Planned => "planned",
+    };
+    println!("{} — {}  [{}]", doc.code, doc.name, status);
+    println!("Heuristic: {}", if doc.heuristic { "yes" } else { "no" });
     println!();
-    println!("Note: lock_score is an account-lock footprint signal, not a security score.");
+    println!("What it means:");
+    println!("  {}", doc.meaning);
+    println!();
+    println!("Severity:");
+    println!("  {}", doc.severity_behavior);
+    println!();
+    println!("Why it matters for Solana:");
+    println!("  {}", doc.why_solana);
 }

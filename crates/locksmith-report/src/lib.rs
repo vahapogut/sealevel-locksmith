@@ -1,5 +1,4 @@
-//! Report rendering for Sealevel Locksmith.
-//!
-//! First pass ships JSON output. Markdown rendering is added in a later phase.
+//! Report rendering for Sealevel Locksmith: JSON and Markdown.
 
 pub mod json;
+pub mod markdown;

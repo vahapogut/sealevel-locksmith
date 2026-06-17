@@ -66,16 +66,41 @@ cargo build --workspace
 
 ## Usage
 
+```text
+locksmith scan <PATH> [--output text|json|markdown] [--save <FILE>]
+locksmith baseline <PATH> --out <FILE>
+locksmith check <PATH> --baseline <FILE> [--fail-on-regression]
+locksmith explain <RULE_CODE>
+```
+
 Human-readable summary:
 
 ```bash
 cargo run -p locksmith-cli -- scan examples/anchor-basic
 ```
 
-JSON report:
+JSON or Markdown report (optionally saved to a file):
 
 ```bash
 cargo run -p locksmith-cli -- scan examples/anchor-basic --output json
+cargo run -p locksmith-cli -- scan examples/lock-heavy-swap --output markdown \
+  --save ./data/examples/lock-heavy-swap.report.md
+```
+
+Create a baseline and check the current footprint against it:
+
+```bash
+cargo run -p locksmith-cli -- baseline examples/lock-heavy-swap \
+  --out ./data/examples/lock-heavy-swap.baseline.json
+
+cargo run -p locksmith-cli -- check examples/lock-heavy-swap \
+  --baseline ./data/examples/lock-heavy-swap.baseline.json --fail-on-regression
+```
+
+Explain a rule:
+
+```bash
+cargo run -p locksmith-cli -- explain LOCK008
 ```
 
 ## Example output
@@ -101,26 +126,48 @@ Note: lock_score is an account-lock footprint signal, not a security score.
 
 ## Rules overview
 
-Implemented now: **LOCK002**, **LOCK003**, **LOCK004**, **LOCK009**, **LOCK010**.
-Planned: **LOCK001** (mutation analysis), **LOCK005**–**LOCK008** (remaining
-accounts, duplicate mutable, CPI propagation, baseline regression). See
-[`docs/rules.md`](docs/rules.md) for the full design and the `lock_score`
-weighting.
+Implemented now: **LOCK002**, **LOCK003**, **LOCK004**, **LOCK008** (baseline
+regression), **LOCK009**, **LOCK010**. Planned: **LOCK001** (mutation analysis),
+**LOCK005**–**LOCK007** (remaining accounts, duplicate mutable, CPI propagation).
+See [`docs/rules.md`](docs/rules.md) for the full design and the `lock_score`
+weighting, or run `locksmith explain <RULE_CODE>`.
 
 ## CI usage
 
-CI runs `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, and
-`cargo build` across the workspace (see `.github/workflows/ci.yml`). A
-baseline/diff mode with CI-friendly exit codes is planned for a later phase.
+The workspace CI runs `cargo fmt --check`, `cargo clippy -D warnings`,
+`cargo test`, and `cargo build` (see `.github/workflows/ci.yml`).
+
+To guard against account-footprint regressions in your own program, commit a
+baseline and run `check --fail-on-regression` in a pull-request workflow. It
+exits non-zero when an instruction's writable-account count or `lock_score`
+increases (LOCK008):
+
+```yaml
+name: Sealevel Locksmith
+
+on:
+  pull_request:
+
+jobs:
+  locksmith:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo run -p locksmith-cli -- check examples/lock-heavy-swap --baseline data/examples/lock-heavy-swap.baseline.json --fail-on-regression
+```
 
 ## Roadmap
 
-1. Handler ↔ `Accounts` mapping and mutation heuristics.
-2. Rule engine (`LOCK001`–`LOCK010`) and `lock_score`.
-3. Markdown reports.
-4. Baseline + diff with regression exit codes for CI.
-5. CPI writable-propagation heuristics.
-6. More example programs and an Anchor integration guide.
+Done: instruction-level reporting, `lock_score`, JSON + Markdown reports,
+baseline/diff with CI exit codes (LOCK008), and `explain`.
+
+Next:
+
+1. Mutation heuristics for LOCK001 (`#[account(mut)]` with no detected mutation).
+2. CPI writable-propagation heuristics (LOCK007).
+3. Duplicate mutable account and remaining-accounts rules (LOCK005, LOCK006).
+4. A packaged GitHub Action and more example programs.
 
 ## License
 

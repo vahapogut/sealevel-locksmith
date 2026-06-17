@@ -99,6 +99,150 @@ pub fn missing_mapping_warning(struct_name: &str) -> Warning {
     }
 }
 
+/// Whether a rule is implemented in this release or planned for later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuleStatus {
+    Implemented,
+    Planned,
+}
+
+/// Human-readable documentation for a rule, returned by `explain`.
+#[derive(Debug, Clone)]
+pub struct RuleDoc {
+    pub code: &'static str,
+    pub name: &'static str,
+    pub status: RuleStatus,
+    pub heuristic: bool,
+    pub meaning: &'static str,
+    pub severity_behavior: &'static str,
+    pub why_solana: &'static str,
+}
+
+/// Look up the documentation for a rule code (case-insensitive). Returns `None`
+/// for unknown codes.
+pub fn explain(code: &str) -> Option<RuleDoc> {
+    let upper = code.trim().to_ascii_uppercase();
+    RULE_DOCS.iter().find(|d| d.code == upper).cloned()
+}
+
+/// All known rule codes, in order.
+pub fn all_rule_codes() -> Vec<&'static str> {
+    RULE_DOCS.iter().map(|d| d.code).collect()
+}
+
+const RULE_DOCS: &[RuleDoc] = &[
+    RuleDoc {
+        code: "LOCK001",
+        name: "possible_unnecessary_mut",
+        status: RuleStatus::Planned,
+        heuristic: true,
+        meaning: "Flags an account marked #[account(mut)] when no direct mutation \
+                  is found in the matching handler body.",
+        severity_behavior: "Planned: medium. Not implemented yet.",
+        why_solana: "Marking an account writable when it is never modified widens the \
+                     instruction's lock set for no reason.",
+    },
+    RuleDoc {
+        code: "LOCK002",
+        name: "lock_budget_exceeded",
+        status: RuleStatus::Implemented,
+        heuristic: true,
+        meaning: "Fires when an instruction has more writable accounts than the budget \
+                  (default 6).",
+        severity_behavior: "medium when writable_accounts > 6, high when > 10.",
+        why_solana: "Each writable account is locked for the transaction, so a high \
+                     writable count reduces how many transactions can run in parallel.",
+    },
+    RuleDoc {
+        code: "LOCK003",
+        name: "mutable_program_account",
+        status: RuleStatus::Implemented,
+        heuristic: true,
+        meaning: "Fires when an account classified as a program or interface account is \
+                  marked mutable.",
+        severity_behavior: "high.",
+        why_solana: "Program/executable accounts should be read-only; marking them \
+                     writable locks them unnecessarily and is usually a mistake.",
+    },
+    RuleDoc {
+        code: "LOCK004",
+        name: "mutable_sysvar",
+        status: RuleStatus::Implemented,
+        heuristic: true,
+        meaning: "Fires when a sysvar account is marked mutable.",
+        severity_behavior: "medium.",
+        why_solana: "Sysvars are read-only system accounts; writable sysvars add locks \
+                     and indicate a metadata mistake.",
+    },
+    RuleDoc {
+        code: "LOCK005",
+        name: "remaining_accounts_usage",
+        status: RuleStatus::Planned,
+        heuristic: true,
+        meaning: "Notes that ctx.remaining_accounts is used, so the static footprint is \
+                  incomplete.",
+        severity_behavior: "Planned: low. Currently only used as a lock_score input.",
+        why_solana: "Dynamic remaining accounts cannot be analyzed statically and may add \
+                     writable locks at runtime.",
+    },
+    RuleDoc {
+        code: "LOCK006",
+        name: "duplicate_mutable_account_risk",
+        status: RuleStatus::Planned,
+        heuristic: true,
+        meaning: "Flags patterns that suggest the same account could be passed mutably \
+                  more than once.",
+        severity_behavior: "Planned: low. Not implemented yet.",
+        why_solana: "Duplicate mutable accounts can cause self-conflicts and unexpected \
+                     lock behavior.",
+    },
+    RuleDoc {
+        code: "LOCK007",
+        name: "cpi_writable_propagation",
+        status: RuleStatus::Planned,
+        heuristic: true,
+        meaning: "Flags CPI contexts that forward many accounts as writable.",
+        severity_behavior: "Planned: medium. Not implemented yet.",
+        why_solana: "Writable accounts passed into a CPI keep their locks, propagating \
+                     lock pressure across programs.",
+    },
+    RuleDoc {
+        code: "LOCK008",
+        name: "account_footprint_regression",
+        status: RuleStatus::Implemented,
+        heuristic: true,
+        meaning: "Compares the current report against a saved baseline and reports when an \
+                  instruction's writable-account count or lock_score increased, or when a \
+                  new lock-heavy instruction appeared. Useful in CI to catch regressions \
+                  before deployment.",
+        severity_behavior: "writable +1/+2 => medium, +3 or crossing the budget => high; \
+                            lock_score +15 => medium, label rising to high => high; new \
+                            instruction => low, medium if >6 writable, high if score >= 70.",
+        why_solana: "Catching footprint growth before merge prevents silently increasing \
+                     lock contention as a program evolves.",
+    },
+    RuleDoc {
+        code: "LOCK009",
+        name: "high_lock_score",
+        status: RuleStatus::Implemented,
+        heuristic: true,
+        meaning: "Fires when an instruction's lock_score is 70 or higher.",
+        severity_behavior: "medium.",
+        why_solana: "A high lock_score summarizes a lock-heavy instruction that is likely \
+                     to contend with other transactions.",
+    },
+    RuleDoc {
+        code: "LOCK010",
+        name: "missing_instruction_mapping",
+        status: RuleStatus::Implemented,
+        heuristic: true,
+        meaning: "Fires when an Accounts struct is found but cannot be mapped to a handler.",
+        severity_behavior: "low.",
+        why_solana: "Unmapped structs cannot be analyzed at the instruction level, so their \
+                     footprint is reported without an instruction context.",
+    },
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,5 +342,24 @@ mod tests {
         assert_eq!(w.rule, "LOCK010");
         assert_eq!(w.severity, Severity::Low);
         assert!(w.instruction.is_none());
+    }
+
+    #[test]
+    fn explain_known_rule_is_useful() {
+        let doc = explain("LOCK008").expect("LOCK008 should be documented");
+        assert_eq!(doc.code, "LOCK008");
+        assert_eq!(doc.status, RuleStatus::Implemented);
+        assert!(doc.meaning.to_lowercase().contains("baseline"));
+    }
+
+    #[test]
+    fn explain_is_case_insensitive() {
+        assert!(explain("lock002").is_some());
+    }
+
+    #[test]
+    fn explain_unknown_rule_is_none() {
+        assert!(explain("LOCK999").is_none());
+        assert!(explain("nonsense").is_none());
     }
 }

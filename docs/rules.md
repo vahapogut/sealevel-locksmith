@@ -13,7 +13,7 @@ implemented across phases.
 | LOCK005 | remaining_accounts_usage      | planned     | low                               | `ctx.remaining_accounts` is used, so the static footprint is incomplete.     |
 | LOCK006 | duplicate_mutable_account_risk| planned     | low                               | Patterns suggest possible duplicate mutable accounts (no overclaim).         |
 | LOCK007 | cpi_writable_propagation      | planned     | medium                            | A CPI context passes many accounts as writable (basic heuristic).            |
-| LOCK008 | account_footprint_regression  | planned     | medium                            | An instruction's writable-account count increased vs the baseline.           |
+| LOCK008 | account_footprint_regression  | implemented | medium/high (see below)           | An instruction's writable-account count or lock_score increased vs baseline. |
 | LOCK009 | high_lock_score               | implemented | medium                            | The computed `lock_score` is >= 70.                                          |
 | LOCK010 | missing_instruction_mapping   | implemented | low                               | An `Accounts` struct could not be mapped to a handler.                       |
 
@@ -32,3 +32,19 @@ performance score. The implemented weighting is deterministic:
 Labels: `low` (< 35), `medium` (35–69), `high` (>= 70). Note:
 `remaining_accounts` detection is a simple identifier scan of the handler body;
 fuller CPI and mutation analysis come in later phases.
+
+## LOCK008 regression severity
+
+`check` compares the current report against a saved baseline (instructions are
+matched by name, then by accounts struct):
+
+- **Writable count increased:** `+1`/`+2` is `medium`; `+3` or more, or crossing
+  the writable budget when the baseline was within it, is `high`.
+- **lock_score increased:** `+15` or more is `medium`; the label rising to `high`
+  is `high`.
+- **New instruction:** `low` by default, `medium` if it has more than 6 writable
+  accounts, `high` if its `lock_score` is `>= 70`.
+
+Removed instructions are reported as informational notes only and never fail CI.
+With `--fail-on-regression`, `check` exits non-zero when any `medium` or `high`
+regression is found.
