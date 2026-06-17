@@ -29,7 +29,7 @@
 
 Warnings:
 
-- **LOCK001** (low): Account 'config' is marked mutable, but no obvious direct mutation was detected in the mapped handler. This may be unnecessary, but the result is heuristic.
+- **LOCK001** (low): Account 'config' is marked mutable, but no obvious direct or constraint-driven mutation was detected. This may be unnecessary, but the result is heuristic.
 
 ---
 

@@ -158,6 +158,7 @@ mod tests {
             mutable: true,
             signer: false,
             classification: Classification::DataAccount,
+            constraints: Default::default(),
         };
         Report {
             schema_version: "0.1.0".to_string(),

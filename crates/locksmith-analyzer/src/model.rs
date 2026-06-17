@@ -81,6 +81,49 @@ pub struct AccountField {
     /// Whether the field is a signer (currently inferred from the type).
     pub signer: bool,
     pub classification: Classification,
+    /// Anchor constraints relevant to mutation (init/close/realloc/payer/...).
+    #[serde(default, skip_serializing_if = "AccountConstraints::is_default")]
+    pub constraints: AccountConstraints,
+}
+
+/// A minimal, normalized view of the Anchor `#[account(...)]` constraints that
+/// can imply a mutation Anchor performs outside the visible handler body (during
+/// account validation or exit processing).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountConstraints {
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub init: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub init_if_needed: bool,
+    /// `close = <field>`: the field that receives the closed account's lamports.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close_target: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub realloc: bool,
+    /// `realloc::payer = <field>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub realloc_payer: Option<String>,
+    /// `payer = <field>` (used with `init` / `init_if_needed`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payer: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub zero: bool,
+}
+
+impl AccountConstraints {
+    /// True if no constraint is set (used to omit empty objects from JSON).
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// True if this account's own constraints imply Anchor may mutate it.
+    pub fn implies_self_mutation(&self) -> bool {
+        self.init || self.init_if_needed || self.close_target.is_some() || self.realloc || self.zero
+    }
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// Coarse classification of an account field's role.

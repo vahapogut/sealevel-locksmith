@@ -136,12 +136,14 @@ const RULE_DOCS: &[RuleDoc] = &[
         name: "possible_unnecessary_mut",
         status: RuleStatus::Implemented,
         heuristic: true,
-        meaning: "Flags an account marked #[account(mut)] when no obvious direct mutation \
-                  was detected in the mapped handler body. It may miss mutations made \
-                  through helper functions or aliases beyond simple cases, and it \
-                  suppresses accounts used in CPI-like to_account_info() patterns to \
-                  reduce noise. Treat it as a review prompt, not an instruction to remove \
-                  mut.",
+        meaning: "Flags an account marked #[account(mut)] when no obvious direct or \
+                  constraint-driven mutation was detected. It honors Anchor constraints \
+                  that imply mutation (init/init_if_needed/close/realloc/zero) and the \
+                  fields they reference (payer, realloc::payer, close destination). It may \
+                  miss mutations made through helper functions or aliases beyond simple \
+                  cases, and it suppresses accounts used in CPI-like to_account_info() \
+                  patterns to reduce noise. Treat it as a review prompt, not an instruction \
+                  to remove mut.",
         severity_behavior: "low by default; medium when the account is a data_account or \
                             account_loader in an already medium/high lock_score instruction.",
         why_solana: "Marking an account writable when it is never modified widens the \
@@ -260,6 +262,7 @@ mod tests {
             mutable,
             signer: classification == Classification::Signer,
             classification,
+            constraints: Default::default(),
         }
     }
 

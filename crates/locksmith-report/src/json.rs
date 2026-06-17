@@ -22,6 +22,7 @@ mod tests {
             mutable: true,
             signer: false,
             classification: Classification::DataAccount,
+            constraints: Default::default(),
         };
         let authority = AccountField {
             name: "authority".to_string(),
@@ -29,6 +30,7 @@ mod tests {
             mutable: false,
             signer: true,
             classification: Classification::Signer,
+            constraints: Default::default(),
         };
         Report {
             schema_version: "0.1.0".to_string(),

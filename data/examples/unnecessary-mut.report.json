@@ -45,7 +45,7 @@
           "rule": "LOCK001",
           "severity": "low",
           "account": "config",
-          "message": "Account 'config' is marked mutable, but no obvious direct mutation was detected in the mapped handler. This may be unnecessary, but the result is heuristic.",
+          "message": "Account 'config' is marked mutable, but no obvious direct or constraint-driven mutation was detected. This may be unnecessary, but the result is heuristic.",
           "instruction": "read_config"
         }
       ]
@@ -77,7 +77,7 @@
       "rule": "LOCK001",
       "severity": "low",
       "account": "config",
-      "message": "Account 'config' is marked mutable, but no obvious direct mutation was detected in the mapped handler. This may be unnecessary, but the result is heuristic.",
+      "message": "Account 'config' is marked mutable, but no obvious direct or constraint-driven mutation was detected. This may be unnecessary, but the result is heuristic.",
       "instruction": "read_config"
     }
   ]

@@ -37,6 +37,13 @@ All detection is heuristic and operates on the parsed AST. The tool does not
 compile the target program, perform borrow analysis, or inspect bytecode. Output
 language deliberately avoids overclaiming.
 
+It analyzes the **statically declared** Anchor account context — the *declared
+writable-account footprint*. The actual runtime account-lock set can differ:
+`remaining_accounts`, client-built `AccountMeta` lists, CPI behavior, and indirect
+helper calls are not fully visible to static analysis. LOCK001 additionally reads
+mutation-implying Anchor constraints (init/close/realloc/zero and the fields they
+reference) so it does not flag accounts Anchor mutates outside the handler body.
+
 ## Determinism
 
 Reports are deterministic for stable diffs in CI: discovered structs are sorted

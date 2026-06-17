@@ -1,13 +1,18 @@
 //! LOCK001 `possible_unnecessary_mut`: a **conservative, heuristic** check for
-//! `#[account(mut)]` fields that do not appear to be directly mutated in the
-//! mapped handler body.
+//! `#[account(mut)]` fields that do not appear to be directly mutated, either in
+//! the mapped handler body or through an Anchor constraint.
 //!
 //! This is intentionally cautious:
-//! - it only inspects obvious, direct mutation patterns in the handler body;
+//! - it inspects obvious, direct mutation patterns in the handler body;
+//! - it honors Anchor constraints that imply a mutation Anchor performs outside
+//!   the handler body (init/init_if_needed/close/realloc/zero), and the fields
+//!   those constraints reference (payer, realloc::payer, close destination);
 //! - it does **not** perform borrow analysis or follow helper functions;
 //! - it suppresses accounts used in CPI-like `to_account_info()` patterns to
 //!   avoid noisy warnings;
 //! - it is a *review prompt*, never a claim that `mut` is wrong or unsafe.
+
+use std::collections::BTreeSet;
 
 use crate::model::{AccountField, Classification, Label, Severity, Warning};
 
@@ -24,9 +29,22 @@ pub fn possible_unnecessary_mut_warnings(
     accounts: &[AccountField],
 ) -> Vec<Warning> {
     let mut warnings = Vec::new();
+    let referenced = constraint_referenced_fields(accounts);
 
     for account in accounts {
         if !account.mutable || !applies_to(account.classification) {
+            continue;
+        }
+
+        // The account's own constraints may make Anchor mutate it (during account
+        // validation or exit processing) without any visible handler statement.
+        if account.constraints.implies_self_mutation() {
+            continue;
+        }
+
+        // Another account's constraint may mutate this one (e.g. it is a `payer`
+        // or `close` destination), so do not flag it on body evidence alone.
+        if referenced.contains(account.name.as_str()) {
             continue;
         }
 
@@ -55,9 +73,8 @@ pub fn possible_unnecessary_mut_warnings(
             severity,
             account: Some(account.name.clone()),
             message: format!(
-                "Account '{}' is marked mutable, but no obvious direct mutation was \
-                 detected in the mapped handler. This may be unnecessary, but the result \
-                 is heuristic.",
+                "Account '{}' is marked mutable, but no obvious direct or constraint-driven \
+                 mutation was detected. This may be unnecessary, but the result is heuristic.",
                 account.name
             ),
             instruction: Some(instruction_name.to_string()),
@@ -65,6 +82,24 @@ pub fn possible_unnecessary_mut_warnings(
     }
 
     warnings
+}
+
+/// Collect field names referenced by another account's mutation-implying
+/// constraints (`payer`, `realloc::payer`, `close = <field>`).
+fn constraint_referenced_fields(accounts: &[AccountField]) -> BTreeSet<&str> {
+    let mut referenced = BTreeSet::new();
+    for account in accounts {
+        if let Some(p) = &account.constraints.payer {
+            referenced.insert(p.as_str());
+        }
+        if let Some(p) = &account.constraints.realloc_payer {
+            referenced.insert(p.as_str());
+        }
+        if let Some(t) = &account.constraints.close_target {
+            referenced.insert(t.as_str());
+        }
+    }
+    referenced
 }
 
 /// Classifications LOCK001 applies to (likely data-bearing accounts). Program,
@@ -94,6 +129,12 @@ fn mutated_via(body: &str, prefix: &str) -> bool {
         ".load_mut(",
         ".sub_lamports(",
         ".add_lamports(",
+        ".set_lamports(",
+        ".close(",
+        ".realloc(",
+        ".assign(",
+        ".try_borrow_mut_data(",
+        ".try_borrow_mut_lamports(",
         ".to_account_info().try_borrow_mut",
     ];
     for suffix in METHOD_SUFFIXES {
@@ -144,6 +185,8 @@ fn is_assignment_op(rest: &[u8]) -> bool {
 mod tests {
     use super::*;
 
+    use crate::model::AccountConstraints;
+
     fn field(name: &str, mutable: bool, classification: Classification) -> AccountField {
         AccountField {
             name: name.to_string(),
@@ -151,6 +194,7 @@ mod tests {
             mutable,
             signer: classification == Classification::Signer,
             classification,
+            constraints: AccountConstraints::default(),
         }
     }
 
@@ -241,6 +285,72 @@ mod tests {
     fn no_fire_on_comparison_only() {
         // `==` must not be treated as an assignment.
         assert!(fires_for("if ctx.accounts.config.value==1 {}", "config"));
+    }
+
+    #[test]
+    fn no_fire_on_new_mutation_methods() {
+        assert!(!fires_for(
+            "ctx.accounts.config.realloc(16,false)?;",
+            "config"
+        ));
+        assert!(!fires_for("ctx.accounts.config.assign(&owner);", "config"));
+        assert!(!fires_for(
+            "ctx.accounts.config.try_borrow_mut_data()?;",
+            "config"
+        ));
+        assert!(!fires_for(
+            "ctx.accounts.config.try_borrow_mut_lamports()?;",
+            "config"
+        ));
+    }
+
+    #[test]
+    fn no_fire_when_own_constraint_implies_mutation() {
+        // close / realloc / init on the account itself suppress LOCK001.
+        for c in [
+            AccountConstraints {
+                close_target: Some("authority".to_string()),
+                ..Default::default()
+            },
+            AccountConstraints {
+                realloc: true,
+                ..Default::default()
+            },
+            AccountConstraints {
+                init: true,
+                ..Default::default()
+            },
+        ] {
+            let account = AccountField {
+                name: "config".to_string(),
+                type_name: "Account".to_string(),
+                mutable: true,
+                signer: false,
+                classification: Classification::DataAccount,
+                constraints: c,
+            };
+            assert!(lock001("", &[account]).is_empty());
+        }
+    }
+
+    #[test]
+    fn no_fire_for_referenced_payer() {
+        // `config` is init with `payer = authority`; the (mutable, non-signer)
+        // payer must not be flagged just because the body is empty.
+        let config = AccountField {
+            name: "config".to_string(),
+            type_name: "Account".to_string(),
+            mutable: false,
+            signer: false,
+            classification: Classification::DataAccount,
+            constraints: AccountConstraints {
+                init: true,
+                payer: Some("authority".to_string()),
+                ..Default::default()
+            },
+        };
+        let authority = field("authority", true, Classification::SystemAccount);
+        assert!(lock001("", &[config, authority]).is_empty());
     }
 
     #[test]

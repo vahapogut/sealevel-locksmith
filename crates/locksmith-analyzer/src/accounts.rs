@@ -6,7 +6,7 @@
 
 use proc_macro2::TokenTree;
 
-use crate::model::{AccountField, AccountsStruct, Classification};
+use crate::model::{AccountConstraints, AccountField, AccountsStruct, Classification};
 
 /// Extract every `#[derive(Accounts)]` struct from a parsed file, recursing into
 /// inline modules (Anchor projects often nest contexts inside `mod` blocks).
@@ -55,6 +55,7 @@ fn struct_to_accounts(s: &syn::ItemStruct) -> Option<AccountsStruct> {
                 signer: classification == Classification::Signer,
                 classification,
                 type_name,
+                constraints: parse_constraints(&field.attrs),
             });
         }
     }
@@ -82,6 +83,73 @@ fn field_is_mut(attrs: &[syn::Attribute]) -> bool {
         .iter()
         .filter(|a| a.path().is_ident("account"))
         .any(|a| meta_list_has_ident(a, "mut"))
+}
+
+/// Parse mutation-relevant Anchor constraints from a field's `#[account(...)]`.
+fn parse_constraints(attrs: &[syn::Attribute]) -> AccountConstraints {
+    let mut constraints = AccountConstraints::default();
+    for attr in attrs {
+        if !attr.path().is_ident("account") {
+            continue;
+        }
+        if let syn::Meta::List(list) = &attr.meta {
+            apply_constraint_tokens(&list.tokens.to_string(), &mut constraints);
+        }
+    }
+    constraints
+}
+
+/// Apply comma-separated constraint segments (e.g. `mut , close = authority`).
+fn apply_constraint_tokens(tokens: &str, c: &mut AccountConstraints) {
+    for segment in tokens.split(',') {
+        let segment = segment.trim();
+        if segment.is_empty() {
+            continue;
+        }
+        match segment.find('=') {
+            Some(eq) => {
+                let key: String = segment[..eq]
+                    .chars()
+                    .filter(|c| !c.is_whitespace())
+                    .collect();
+                let value = simple_ident(&segment[eq + 1..]);
+                match key.as_str() {
+                    "close" => c.close_target = value,
+                    "payer" => c.payer = value,
+                    "realloc" => c.realloc = true,
+                    "realloc::payer" => {
+                        c.realloc = true;
+                        c.realloc_payer = value;
+                    }
+                    k if k.starts_with("realloc::") => c.realloc = true,
+                    _ => {}
+                }
+            }
+            None => {
+                let key: String = segment.chars().filter(|c| !c.is_whitespace()).collect();
+                match key.as_str() {
+                    "init" => c.init = true,
+                    "init_if_needed" => c.init_if_needed = true,
+                    "zero" => c.zero = true,
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+/// Return `value` if it is a single simple Rust identifier, else `None`.
+fn simple_ident(value: &str) -> Option<String> {
+    let value = value.trim();
+    let is_ident = !value.is_empty()
+        && value.chars().enumerate().all(|(i, ch)| {
+            if i == 0 {
+                ch.is_ascii_alphabetic() || ch == '_'
+            } else {
+                ch.is_ascii_alphanumeric() || ch == '_'
+            }
+        });
+    is_ident.then(|| value.to_string())
 }
 
 /// Scan the immediate tokens of an attribute's `(...)` list for a given ident.
@@ -235,6 +303,45 @@ mod tests {
             "authority without account attr is read-only"
         );
         assert!(!fields[2].mutable, "init without mut is not writable");
+    }
+
+    #[test]
+    fn parses_init_payer_constraints() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct Initialize<'info> {
+                #[account(init, payer = authority, space = 8 + 64)]
+                pub config: Account<'info, Config>,
+                #[account(mut)]
+                pub authority: Signer<'info>,
+            }
+        "#;
+        let c = &extract_accounts_structs(&parse(src))[0].fields[0].constraints;
+        assert!(c.init);
+        assert_eq!(c.payer.as_deref(), Some("authority"));
+    }
+
+    #[test]
+    fn parses_close_and_realloc_constraints() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct Mix<'info> {
+                #[account(mut, close = authority)]
+                pub closed: Account<'info, Config>,
+                #[account(mut, realloc = new_size, realloc::payer = authority, realloc::zero = true)]
+                pub resized: Account<'info, Config>,
+            }
+        "#;
+        let fields = &extract_accounts_structs(&parse(src))[0].fields;
+        assert_eq!(
+            fields[0].constraints.close_target.as_deref(),
+            Some("authority")
+        );
+        assert!(fields[1].constraints.realloc);
+        assert_eq!(
+            fields[1].constraints.realloc_payer.as_deref(),
+            Some("authority")
+        );
     }
 
     #[test]

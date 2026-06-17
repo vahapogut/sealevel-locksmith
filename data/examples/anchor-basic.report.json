@@ -30,7 +30,11 @@
           "type_name": "Account",
           "mutable": false,
           "signer": false,
-          "classification": "data_account"
+          "classification": "data_account",
+          "constraints": {
+            "init": true,
+            "payer": "authority"
+          }
         },
         {
           "name": "authority",
@@ -90,7 +94,11 @@
           "type_name": "Account",
           "mutable": false,
           "signer": false,
-          "classification": "data_account"
+          "classification": "data_account",
+          "constraints": {
+            "init": true,
+            "payer": "authority"
+          }
         },
         {
           "name": "authority",

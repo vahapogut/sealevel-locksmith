@@ -259,4 +259,74 @@ mod tests {
         let report = analyze(&example_dir("anchor-basic")).unwrap();
         assert!(!report.warnings.iter().any(|w| w.rule == "LOCK001"));
     }
+
+    fn assert_no_lock001(name: &str, source: &str) {
+        let dir = write_project(name, source);
+        let report = analyze(&dir).unwrap();
+        let lock001: Vec<_> = report
+            .warnings
+            .iter()
+            .filter(|w| w.rule == "LOCK001")
+            .collect();
+        assert!(
+            lock001.is_empty(),
+            "unexpected LOCK001 warnings: {lock001:?}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn close_constraint_suppresses_lock001() {
+        assert_no_lock001(
+            "locksmith_close_test",
+            r#"
+                pub fn close_config(ctx: Context<CloseConfig>) -> Result<()> { Ok(()) }
+
+                #[derive(Accounts)]
+                pub struct CloseConfig<'info> {
+                    #[account(mut, close = authority)]
+                    pub config: Account<'info, Config>,
+                    #[account(mut)]
+                    pub authority: SystemAccount<'info>,
+                }
+            "#,
+        );
+    }
+
+    #[test]
+    fn realloc_constraint_suppresses_lock001() {
+        assert_no_lock001(
+            "locksmith_realloc_test",
+            r#"
+                pub fn resize(ctx: Context<ResizeConfig>) -> Result<()> { Ok(()) }
+
+                #[derive(Accounts)]
+                pub struct ResizeConfig<'info> {
+                    #[account(mut, realloc = new_size, realloc::payer = authority, realloc::zero = true)]
+                    pub config: Account<'info, Config>,
+                    #[account(mut)]
+                    pub authority: Signer<'info>,
+                }
+            "#,
+        );
+    }
+
+    #[test]
+    fn init_payer_suppresses_lock001_for_referenced_payer() {
+        assert_no_lock001(
+            "locksmith_init_payer_test",
+            r#"
+                pub fn create(ctx: Context<Create>) -> Result<()> { Ok(()) }
+
+                #[derive(Accounts)]
+                pub struct Create<'info> {
+                    #[account(init, payer = funder, space = 8 + 64)]
+                    pub config: Account<'info, Config>,
+                    #[account(mut)]
+                    pub funder: SystemAccount<'info>,
+                    pub system_program: Program<'info, System>,
+                }
+            "#,
+        );
+    }
 }

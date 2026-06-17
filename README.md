@@ -1,11 +1,17 @@
 # Sealevel Locksmith
 
-Open-source writable-account and account-lock footprint analyzer for Solana and
-Anchor programs.
+Open-source analyzer for the **declared writable-account footprint** of Solana
+and Anchor programs — a static Anchor account-lock hygiene signal.
 
 > **Disclaimer:** Sealevel Locksmith is not a security audit tool and does not
 > prove that a program is safe or optimized. It provides heuristic account-lock
 > footprint and writable-account hygiene signals for Solana and Anchor programs.
+
+> **Scope:** This tool analyzes the **statically declared** Anchor account
+> context. The actual runtime account-lock set can differ — `remaining_accounts`,
+> client-built `AccountMeta` lists, CPI behavior, and indirect helper calls are
+> not fully visible to static analysis. Treat the output as a hygiene signal, not
+> a complete view of the runtime footprint.
 
 ## What problem does it solve?
 
