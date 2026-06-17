@@ -7,11 +7,11 @@ and Anchor programs — a static Anchor account-lock hygiene signal.
 > prove that a program is safe or optimized. It provides heuristic account-lock
 > footprint and writable-account hygiene signals for Solana and Anchor programs.
 
-> **Scope:** This tool analyzes the **statically declared** Anchor account
-> context. The actual runtime account-lock set can differ — `remaining_accounts`,
-> client-built `AccountMeta` lists, CPI behavior, and indirect helper calls are
-> not fully visible to static analysis. Treat the output as a hygiene signal, not
-> a complete view of the runtime footprint.
+> **Scope:** Sealevel Locksmith reports a static declared account footprint.
+> Runtime account metadata may still differ because of client-supplied
+> `AccountMeta` values, `remaining_accounts`, CPI behavior, helper functions,
+> composite account contexts, and unsupported syntax. Treat the output as a
+> hygiene signal, not a complete view of the runtime footprint.
 
 ## What problem does it solve?
 
@@ -43,8 +43,10 @@ making conflicts with other transactions more likely.
   **explicit `mut` constraint** (`explicit_mut`) from the **effective writable**
   metadata (`effective_writable`), which also includes constraint-implied writes
   (`init`/`init_if_needed`/`realloc`/`close` and referenced `payer`/`close`
-  destination roles, recorded in `writable_reasons`). Signers are likewise
-  `effective_signer` (from the `Signer` type or `#[account(signer)]`).
+  destination roles, plus `zero`, recorded in `writable_reasons`). Signers are
+  likewise `effective_signer` — from the `Signer` type, `#[account(signer)]`, or a
+  plain non-PDA `init`/`init_if_needed` (whose new keypair signs); PDA and
+  associated-token initialization do not imply a normal signer.
 - Map handlers (`pub fn swap(ctx: Context<Swap>, ...)`) to their `Accounts`
   struct to produce **instruction-level account footprint** using effective
   writability.

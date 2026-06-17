@@ -40,11 +40,15 @@ compile the target program, perform borrow analysis, or inspect bytecode. Output
 language deliberately avoids overclaiming.
 
 It analyzes the **statically declared** Anchor account context — the *declared
-writable-account footprint*. The actual runtime account-lock set can differ:
-`remaining_accounts`, client-built `AccountMeta` lists, CPI behavior, and indirect
-helper calls are not fully visible to static analysis. LOCK001 additionally reads
-mutation-implying Anchor constraints (init/close/realloc/zero and the fields they
-reference) so it does not flag accounts Anchor mutates outside the handler body.
+writable-account footprint*. Runtime account metadata may still differ because of
+client-supplied `AccountMeta` values, `remaining_accounts`, CPI behavior, helper
+functions, composite account contexts, and unsupported syntax.
+
+v0.1 recognizes these Anchor-implied metadata cases: `init`/`init_if_needed` and
+`zero` imply writable; a plain non-PDA `init`/`init_if_needed` may imply a signer,
+while PDA (`seeds`) and associated-token initialization do not. LOCK001 still uses
+only explicit `mut` and reads mutation-implying constraints so it does not flag
+accounts Anchor mutates outside the handler body.
 
 ## Determinism
 

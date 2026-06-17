@@ -156,8 +156,8 @@ const RULE_DOCS: &[RuleDoc] = &[
         heuristic: true,
         meaning: "Fires when an instruction has more effective writable accounts than the \
                   budget (default 6). Effective writability includes explicit mut plus \
-                  constraint-implied writes (init/realloc/close and referenced payer/close \
-                  destination roles).",
+                  constraint-implied writes (init/init_if_needed/realloc/close/zero and \
+                  referenced payer/close destination roles).",
         severity_behavior: "medium when writable_accounts > 6, high when > 10.",
         why_solana: "Each writable account is locked for the transaction, so a high \
                      writable count reduces how many transactions can run in parallel.",

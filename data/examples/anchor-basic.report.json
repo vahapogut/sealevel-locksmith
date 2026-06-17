@@ -17,7 +17,7 @@
       "accounts_total": 3,
       "writable_accounts": 2,
       "readonly_accounts": 1,
-      "signers": 1,
+      "signers": 2,
       "program_accounts": 1,
       "sysvar_accounts": 0,
       "unchecked_accounts": 0,
@@ -34,7 +34,10 @@
             "init"
           ],
           "explicit_signer_constraint": false,
-          "effective_signer": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "init_non_pda"
+          ],
           "classification": "data_account",
           "constraints": {
             "init": true,
@@ -124,7 +127,10 @@
             "init"
           ],
           "explicit_signer_constraint": false,
-          "effective_signer": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "init_non_pda"
+          ],
           "classification": "data_account",
           "constraints": {
             "init": true,

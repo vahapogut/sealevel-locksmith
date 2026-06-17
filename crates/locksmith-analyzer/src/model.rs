@@ -124,6 +124,12 @@ pub struct AccountConstraints {
     pub payer: Option<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub zero: bool,
+    /// Whether a `seeds = [...]` constraint is present (i.e. a PDA).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub has_seeds: bool,
+    /// Whether an `associated_token::...` constraint group is present.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub associated_token_init: bool,
 }
 
 impl AccountConstraints {

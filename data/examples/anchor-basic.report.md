@@ -16,7 +16,7 @@
 
 | Instruction | Struct | Total | Writable | Read-only | Signers | lock_score | Label |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| initialize | Initialize | 3 | 2 | 1 | 1 | 22 | low |
+| initialize | Initialize | 3 | 2 | 1 | 2 | 22 | low |
 | update_pool | UpdatePool | 2 | 1 | 1 | 1 | 12 | low |
 
 ### initialize
@@ -25,7 +25,7 @@
 - Total accounts: 3
 - Writable: 2
 - Read-only: 1
-- Signers: 1
+- Signers: 2
 - lock_score: 22 (low)
 
 No warnings.

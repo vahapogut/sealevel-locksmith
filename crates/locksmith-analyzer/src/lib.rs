@@ -390,4 +390,57 @@ mod tests {
         let _ = fs::remove_dir_all(&before);
         let _ = fs::remove_dir_all(&after);
     }
+
+    const ZERO_PROGRAM: &str = r#"
+        pub fn load(ctx: Context<Load>) -> Result<()> { Ok(()) }
+
+        #[derive(Accounts)]
+        pub struct Load<'info> {
+            #[account(zero)]
+            pub large_account: AccountLoader<'info, LargeAccount>,
+            pub authority: Signer<'info>,
+        }
+    "#;
+
+    #[test]
+    fn zero_account_counts_as_writable_and_no_lock001() {
+        let dir = write_project("locksmith_zero_count", ZERO_PROGRAM);
+        let report = analyze(&dir).unwrap();
+        let ix = &report.instructions[0];
+        assert_eq!(
+            ix.writable_accounts, 1,
+            "zero account is effective writable"
+        );
+        assert!(ix.lock_score > 0);
+        assert!(
+            !report.warnings.iter().any(|w| w.rule == "LOCK001"),
+            "zero is constraint-driven, not an explicit mut"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn adding_zero_account_is_lock008_regression() {
+        use crate::baseline::Baseline;
+
+        let before = write_project(
+            "locksmith_zero_before",
+            r#"
+                pub fn load(ctx: Context<Load>) -> Result<()> { Ok(()) }
+
+                #[derive(Accounts)]
+                pub struct Load<'info> {
+                    pub authority: Signer<'info>,
+                }
+            "#,
+        );
+        let baseline = Baseline::from_report(&analyze(&before).unwrap(), "t".to_string());
+
+        let after = write_project("locksmith_zero_after", ZERO_PROGRAM);
+        let outcome = diff::diff(&baseline, &analyze(&after).unwrap());
+        assert!(outcome.regressions.iter().any(|w| w.rule == "LOCK008"));
+
+        let _ = fs::remove_dir_all(&before);
+        let _ = fs::remove_dir_all(&after);
+    }
 }

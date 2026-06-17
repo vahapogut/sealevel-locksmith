@@ -26,20 +26,35 @@ metadata. Each account field carries:
 - `effective_writable` — whether the account is writable in the declared
   transaction metadata, including constraint-implied writes.
 - `writable_reasons` — deterministic, deduplicated reasons:
-  `explicit_mut`, `init`, `init_if_needed`, `realloc`, `close_source`,
+  `explicit_mut`, `init`, `init_if_needed`, `realloc`, `zero`, `close_source`,
   `init_payer`, `realloc_payer`, `close_destination`.
 - `explicit_signer_constraint` / `effective_signer` / `signer_reasons`
-  (`signer_type`, `signer_constraint`).
+  (`signer_type`, `signer_constraint`, `init_non_pda`, `init_if_needed_non_pda`).
 
 All footprint math (`writable_accounts`, `readonly_accounts`,
 `writable_accounts_total`, LOCK002, `lock_score`, baselines, LOCK008, Markdown
 tables, CLI output) uses **effective writable**. LOCK001 uses **explicit mut**.
 
+### Anchor-implied metadata recognized in v0.1
+
+- `init` and `init_if_needed` imply **writable**.
+- `zero` implies **writable** (Anchor marks zeroed accounts writable). It is still
+  used for LOCK001 constraint-driven suppression, but now also counts toward the
+  effective writable footprint.
+- a plain **non-PDA** `init`/`init_if_needed` account may imply a **signer** (its
+  new keypair signs the transaction).
+- **PDA** initialization (`seeds = [...]`) and **associated-token** initialization
+  (`associated_token::...`) do **not** imply a normal transaction signer.
+
 Terminology used throughout: *declared writable-account footprint*, *effective
 writable account*, *explicit mut constraint*, *constraint-implied writability*.
 The schema version stays `0.1.0` (no public release yet); there is no migration
-code. `zero` is used only as LOCK001 constraint-driven suppression, not for
-effective-writable counting.
+code.
+
+> Sealevel Locksmith reports a static declared account footprint. Runtime account
+> metadata may still differ because of client-supplied AccountMeta values,
+> remaining_accounts, CPI behavior, helper functions, composite account contexts,
+> and unsupported syntax.
 
 ## Scoring
 

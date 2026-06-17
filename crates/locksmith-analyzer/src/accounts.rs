@@ -89,6 +89,9 @@ fn build_field(field: &syn::Field) -> AccountField {
     if constraints.close_target.is_some() {
         writable_reasons.push("close_source".to_string());
     }
+    if constraints.zero {
+        writable_reasons.push("zero".to_string());
+    }
 
     let mut signer_reasons = Vec::new();
     if classification == Classification::Signer {
@@ -97,6 +100,16 @@ fn build_field(field: &syn::Field) -> AccountField {
     if explicit_signer_constraint {
         signer_reasons.push("signer_constraint".to_string());
     }
+    // A non-PDA, non-associated-token `init`/`init_if_needed` account must be a
+    // signer (the new account itself signs), unlike PDA or ATA initialization.
+    let non_pda_init = !constraints.has_seeds && !constraints.associated_token_init;
+    if constraints.init && non_pda_init {
+        signer_reasons.push("init_non_pda".to_string());
+    }
+    if constraints.init_if_needed && non_pda_init {
+        signer_reasons.push("init_if_needed_non_pda".to_string());
+    }
+    let signer_reasons = finalize_signer_reasons(signer_reasons);
     let effective_signer = !signer_reasons.is_empty();
 
     AccountField {
@@ -158,11 +171,29 @@ fn reason_rank(reason: &str) -> u8 {
         "init" => 1,
         "init_if_needed" => 2,
         "realloc" => 3,
-        "close_source" => 4,
-        "init_payer" => 5,
-        "realloc_payer" => 6,
-        "close_destination" => 7,
-        _ => 8,
+        "zero" => 4,
+        "close_source" => 5,
+        "init_payer" => 6,
+        "realloc_payer" => 7,
+        "close_destination" => 8,
+        _ => 9,
+    }
+}
+
+/// Sort signer reasons into a stable canonical order and deduplicate them.
+fn finalize_signer_reasons(mut reasons: Vec<String>) -> Vec<String> {
+    reasons.sort_by_key(|r| signer_reason_rank(r));
+    reasons.dedup();
+    reasons
+}
+
+fn signer_reason_rank(reason: &str) -> u8 {
+    match reason {
+        "signer_type" => 0,
+        "signer_constraint" => 1,
+        "init_non_pda" => 2,
+        "init_if_needed_non_pda" => 3,
+        _ => 4,
     }
 }
 
@@ -230,6 +261,9 @@ fn apply_constraint_tokens(tokens: &str, c: &mut AccountConstraints) {
                         c.realloc_payer = value;
                     }
                     k if k.starts_with("realloc::") => c.realloc = true,
+                    "seeds" => c.has_seeds = true,
+                    k if k.starts_with("seeds::") => c.has_seeds = true,
+                    k if k.starts_with("associated_token") => c.associated_token_init = true,
                     _ => {}
                 }
             }
@@ -540,6 +574,108 @@ mod tests {
         assert!(authority
             .signer_reasons
             .contains(&"signer_type".to_string()));
+    }
+
+    #[test]
+    fn zero_account_is_effective_writable_without_explicit_mut() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct Big<'info> {
+                #[account(zero)]
+                pub large_account: AccountLoader<'info, LargeAccount>,
+            }
+        "#;
+        let s = &extract_accounts_structs(&parse(src))[0];
+        let acc = field_named(s, "large_account");
+        assert!(!acc.explicit_mut);
+        assert!(acc.effective_writable);
+        assert!(acc.writable_reasons.contains(&"zero".to_string()));
+    }
+
+    #[test]
+    fn plain_init_is_effective_signer() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct Create<'info> {
+                #[account(init, payer = authority, space = 8 + 64)]
+                pub config: Account<'info, Config>,
+                #[account(mut)]
+                pub authority: Signer<'info>,
+            }
+        "#;
+        let s = &extract_accounts_structs(&parse(src))[0];
+        let config = field_named(s, "config");
+        assert!(!config.explicit_signer_constraint);
+        assert!(config.effective_signer);
+        assert!(config.signer_reasons.contains(&"init_non_pda".to_string()));
+    }
+
+    #[test]
+    fn plain_init_if_needed_is_effective_signer() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct Create<'info> {
+                #[account(init_if_needed, payer = authority, space = 8 + 64)]
+                pub config: Account<'info, Config>,
+                #[account(mut)]
+                pub authority: Signer<'info>,
+            }
+        "#;
+        let s = &extract_accounts_structs(&parse(src))[0];
+        let config = field_named(s, "config");
+        assert!(config.effective_signer);
+        assert!(config
+            .signer_reasons
+            .contains(&"init_if_needed_non_pda".to_string()));
+    }
+
+    #[test]
+    fn pda_init_is_not_effective_signer() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct Create<'info> {
+                #[account(init, payer = authority, space = 8 + 64, seeds = [b"config"], bump)]
+                pub config: Account<'info, Config>,
+                #[account(mut)]
+                pub authority: Signer<'info>,
+            }
+        "#;
+        let s = &extract_accounts_structs(&parse(src))[0];
+        assert!(!field_named(s, "config").effective_signer);
+    }
+
+    #[test]
+    fn associated_token_init_is_not_effective_signer() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct Create<'info> {
+                #[account(init, payer = authority, associated_token::mint = mint, associated_token::authority = authority)]
+                pub token_account: InterfaceAccount<'info, TokenAccount>,
+                #[account(mut)]
+                pub authority: Signer<'info>,
+                pub mint: InterfaceAccount<'info, Mint>,
+            }
+        "#;
+        let s = &extract_accounts_structs(&parse(src))[0];
+        assert!(!field_named(s, "token_account").effective_signer);
+    }
+
+    #[test]
+    fn writable_reason_order_is_deterministic() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct C<'info> {
+                #[account(mut, close = dest)]
+                pub config: Account<'info, Config>,
+                #[account(mut)]
+                pub dest: SystemAccount<'info>,
+            }
+        "#;
+        let s = &extract_accounts_structs(&parse(src))[0];
+        assert_eq!(
+            field_named(s, "config").writable_reasons,
+            vec!["explicit_mut".to_string(), "close_source".to_string()]
+        );
     }
 
     #[test]
