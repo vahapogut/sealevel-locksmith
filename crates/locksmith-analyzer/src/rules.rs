@@ -134,13 +134,18 @@ const RULE_DOCS: &[RuleDoc] = &[
     RuleDoc {
         code: "LOCK001",
         name: "possible_unnecessary_mut",
-        status: RuleStatus::Planned,
+        status: RuleStatus::Implemented,
         heuristic: true,
-        meaning: "Flags an account marked #[account(mut)] when no direct mutation \
-                  is found in the matching handler body.",
-        severity_behavior: "Planned: medium. Not implemented yet.",
+        meaning: "Flags an account marked #[account(mut)] when no obvious direct mutation \
+                  was detected in the mapped handler body. It may miss mutations made \
+                  through helper functions or aliases beyond simple cases, and it \
+                  suppresses accounts used in CPI-like to_account_info() patterns to \
+                  reduce noise. Treat it as a review prompt, not an instruction to remove \
+                  mut.",
+        severity_behavior: "low by default; medium when the account is a data_account or \
+                            account_loader in an already medium/high lock_score instruction.",
         why_solana: "Marking an account writable when it is never modified widens the \
-                     instruction's lock set for no reason.",
+                     instruction's lock set for no reason, reducing parallelism.",
     },
     RuleDoc {
         code: "LOCK002",

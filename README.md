@@ -126,11 +126,27 @@ Note: lock_score is an account-lock footprint signal, not a security score.
 
 ## Rules overview
 
-Implemented now: **LOCK002**, **LOCK003**, **LOCK004**, **LOCK008** (baseline
-regression), **LOCK009**, **LOCK010**. Planned: **LOCK001** (mutation analysis),
-**LOCK005**–**LOCK007** (remaining accounts, duplicate mutable, CPI propagation).
-See [`docs/rules.md`](docs/rules.md) for the full design and the `lock_score`
-weighting, or run `locksmith explain <RULE_CODE>`.
+Implemented now: **LOCK001** (possible unnecessary `mut`), **LOCK002**,
+**LOCK003**, **LOCK004**, **LOCK008** (baseline regression), **LOCK009**,
+**LOCK010**. Planned: **LOCK005**–**LOCK007** (remaining accounts, duplicate
+mutable, CPI propagation). See [`docs/rules.md`](docs/rules.md) for the full
+design and the `lock_score` weighting, or run `locksmith explain <RULE_CODE>`.
+
+### LOCK001 is a conservative heuristic
+
+LOCK001 flags an account marked `#[account(mut)]` when no obvious direct mutation
+was detected in the mapped handler body. It is a **review prompt, not** an
+instruction to remove `mut`. Specifically, it:
+
+- is heuristic and does **not** perform full Rust borrow analysis;
+- may miss mutations made through helper functions;
+- may miss mutations through aliases beyond simple `&mut ctx.accounts.x` bindings;
+- suppresses accounts used in CPI-like `to_account_info()` patterns to reduce
+  noisy warnings;
+- only applies to data-bearing accounts (not programs, interfaces, sysvars, or
+  signers).
+
+Always review the account manually before removing `mut`.
 
 ## CI usage
 

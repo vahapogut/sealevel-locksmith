@@ -1,0 +1,84 @@
+{
+  "schema_version": "0.1.0",
+  "project": {
+    "path": "examples/unnecessary-mut"
+  },
+  "summary": {
+    "instructions_total": 1,
+    "accounts_total": 2,
+    "writable_accounts_total": 1,
+    "high_lock_instructions": 0,
+    "warnings_total": 1
+  },
+  "instructions": [
+    {
+      "name": "read_config",
+      "accounts_struct": "ReadConfig",
+      "accounts_total": 2,
+      "writable_accounts": 1,
+      "readonly_accounts": 1,
+      "signers": 1,
+      "program_accounts": 0,
+      "sysvar_accounts": 0,
+      "unchecked_accounts": 0,
+      "remaining_accounts_usage": false,
+      "lock_score": 12,
+      "label": "low",
+      "accounts": [
+        {
+          "name": "config",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "authority",
+          "type_name": "Signer",
+          "mutable": false,
+          "signer": true,
+          "classification": "signer"
+        }
+      ],
+      "warnings": [
+        {
+          "rule": "LOCK001",
+          "severity": "low",
+          "account": "config",
+          "message": "Account 'config' is marked mutable, but no obvious direct mutation was detected in the mapped handler. This may be unnecessary, but the result is heuristic.",
+          "instruction": "read_config"
+        }
+      ]
+    }
+  ],
+  "accounts_structs": [
+    {
+      "name": "ReadConfig",
+      "fields": [
+        {
+          "name": "config",
+          "type_name": "Account",
+          "mutable": true,
+          "signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "authority",
+          "type_name": "Signer",
+          "mutable": false,
+          "signer": true,
+          "classification": "signer"
+        }
+      ]
+    }
+  ],
+  "warnings": [
+    {
+      "rule": "LOCK001",
+      "severity": "low",
+      "account": "config",
+      "message": "Account 'config' is marked mutable, but no obvious direct mutation was detected in the mapped handler. This may be unnecessary, but the result is heuristic.",
+      "instruction": "read_config"
+    }
+  ]
+}

@@ -13,8 +13,20 @@ pub mod lock_heavy_swap {
     use super::*;
 
     pub fn swap(ctx: Context<Swap>, amount_in: u64) -> Result<()> {
-        // Body intentionally omitted; this example focuses on account metadata.
-        let _ = (&ctx, amount_in);
+        // Pool bookkeeping is mutated directly...
+        ctx.accounts.pool_config.fee_bps = 30;
+        ctx.accounts.oracle.price = amount_in;
+
+        // ...while token movement happens via CPI, so these accounts are
+        // forwarded by reference (and are therefore not flagged by LOCK001).
+        let _cpi_accounts = [
+            ctx.accounts.user_source.to_account_info(),
+            ctx.accounts.user_destination.to_account_info(),
+            ctx.accounts.pool_source_vault.to_account_info(),
+            ctx.accounts.pool_destination_vault.to_account_info(),
+            ctx.accounts.lp_mint.to_account_info(),
+            ctx.accounts.fee_account.to_account_info(),
+        ];
         Ok(())
     }
 }

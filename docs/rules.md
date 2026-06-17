@@ -6,7 +6,7 @@ implemented across phases.
 
 | ID      | Name                          | Status      | Severity                          | Idea (heuristic)                                                              |
 | ------- | ----------------------------- | ----------- | --------------------------------- | ---------------------------------------------------------------------------- |
-| LOCK001 | possible_unnecessary_mut      | planned     | medium                            | Field is `#[account(mut)]` but no direct mutation found in the handler body. |
+| LOCK001 | possible_unnecessary_mut      | implemented | low (medium for heavy data ix)    | Field is `#[account(mut)]` but no obvious direct mutation found in the handler body. |
 | LOCK002 | lock_budget_exceeded          | implemented | medium (>6), high (>10)           | More writable accounts than the budget (default 6).                          |
 | LOCK003 | mutable_program_account       | implemented | high                              | A program/interface account is marked mutable.                               |
 | LOCK004 | mutable_sysvar                | implemented | medium                            | A sysvar account is marked mutable.                                          |
@@ -48,3 +48,22 @@ matched by name, then by accounts struct):
 Removed instructions are reported as informational notes only and never fail CI.
 With `--fail-on-regression`, `check` exits non-zero when any `medium` or `high`
 regression is found.
+
+## LOCK001 detection (conservative)
+
+LOCK001 inspects the normalized handler body for obvious direct mutation of each
+mutable account (using the actual `Context` parameter name):
+
+- field assignment: `ctx.accounts.x.field = / += / -= / *= /=`
+- `set_inner(`, `load_mut(`, `sub_lamports(`, `add_lamports(`,
+  `to_account_info().try_borrow_mut`
+- `&mut ctx.accounts.x` (which also covers simple `let y = &mut ctx.accounts.x;`
+  aliases)
+
+It is intentionally limited and **does not** perform borrow analysis or follow
+helper functions. To avoid noisy warnings it suppresses accounts that appear in
+CPI-like `to_account_info()` usage, and only applies to data-bearing
+classifications (`data_account`, `account_loader`, `token_account`, `mint`,
+`system_account`, `unchecked`). Severity is `low`, raised to `medium` only for a
+`data_account`/`account_loader` in an already medium/high `lock_score`
+instruction. It is a review prompt, not a claim that `mut` is wrong.

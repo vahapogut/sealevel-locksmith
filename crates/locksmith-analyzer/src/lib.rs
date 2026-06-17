@@ -14,6 +14,7 @@ pub mod baseline;
 pub mod diff;
 pub mod handlers;
 pub mod model;
+pub mod mutation;
 pub mod parser;
 pub mod rules;
 pub mod score;
@@ -152,6 +153,15 @@ fn build_instruction(handler: &Handler, s: &AccountsStruct) -> Instruction {
         warnings: Vec::new(),
     };
     ix.warnings = rules::evaluate_instruction(&ix);
+    // LOCK001 is a separate, conservative heuristic that needs the handler body.
+    ix.warnings
+        .extend(mutation::possible_unnecessary_mut_warnings(
+            &handler.body,
+            &handler.ctx_param,
+            &ix.name,
+            ix.label,
+            &ix.accounts,
+        ));
     ix
 }
 
@@ -226,5 +236,27 @@ mod tests {
         assert!(report.instructions.is_empty());
         assert!(report.warnings.iter().any(|w| w.rule == "LOCK010"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn example_dir(name: &str) -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples")
+            .join(name)
+    }
+
+    #[test]
+    fn unnecessary_mut_example_triggers_lock001() {
+        let report = analyze(&example_dir("unnecessary-mut")).unwrap();
+        assert!(report
+            .warnings
+            .iter()
+            .any(|w| w.rule == "LOCK001" && w.account.as_deref() == Some("config")));
+    }
+
+    #[test]
+    fn anchor_basic_example_has_no_lock001() {
+        // anchor-basic mutates its mutable account, so LOCK001 must not fire.
+        let report = analyze(&example_dir("anchor-basic")).unwrap();
+        assert!(!report.warnings.iter().any(|w| w.rule == "LOCK001"));
     }
 }
