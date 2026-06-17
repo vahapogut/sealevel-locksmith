@@ -32,7 +32,8 @@ pub fn possible_unnecessary_mut_warnings(
     let referenced = constraint_referenced_fields(accounts);
 
     for account in accounts {
-        if !account.mutable || !applies_to(account.classification) {
+        // LOCK001 is about explicit `#[account(mut)]` declarations only.
+        if !account.explicit_mut || !applies_to(account.classification) {
             continue;
         }
 
@@ -187,14 +188,41 @@ mod tests {
 
     use crate::model::AccountConstraints;
 
-    fn field(name: &str, mutable: bool, classification: Classification) -> AccountField {
+    fn field(name: &str, explicit_mut: bool, classification: Classification) -> AccountField {
         AccountField {
             name: name.to_string(),
             type_name: "X".to_string(),
-            mutable,
-            signer: classification == Classification::Signer,
+            explicit_mut,
+            effective_writable: explicit_mut,
+            writable_reasons: if explicit_mut {
+                vec!["explicit_mut".to_string()]
+            } else {
+                Vec::new()
+            },
+            explicit_signer_constraint: false,
+            effective_signer: classification == Classification::Signer,
+            signer_reasons: Vec::new(),
             classification,
             constraints: AccountConstraints::default(),
+        }
+    }
+
+    fn field_with(
+        name: &str,
+        classification: Classification,
+        constraints: AccountConstraints,
+    ) -> AccountField {
+        AccountField {
+            name: name.to_string(),
+            type_name: "X".to_string(),
+            explicit_mut: true,
+            effective_writable: true,
+            writable_reasons: vec!["explicit_mut".to_string()],
+            explicit_signer_constraint: false,
+            effective_signer: classification == Classification::Signer,
+            signer_reasons: Vec::new(),
+            classification,
+            constraints,
         }
     }
 
@@ -306,7 +334,8 @@ mod tests {
 
     #[test]
     fn no_fire_when_own_constraint_implies_mutation() {
-        // close / realloc / init on the account itself suppress LOCK001.
+        // close / realloc / init on the account itself suppress LOCK001 even when
+        // the account is also explicitly `mut`.
         for c in [
             AccountConstraints {
                 close_target: Some("authority".to_string()),
@@ -321,34 +350,24 @@ mod tests {
                 ..Default::default()
             },
         ] {
-            let account = AccountField {
-                name: "config".to_string(),
-                type_name: "Account".to_string(),
-                mutable: true,
-                signer: false,
-                classification: Classification::DataAccount,
-                constraints: c,
-            };
+            let account = field_with("config", Classification::DataAccount, c);
             assert!(lock001("", &[account]).is_empty());
         }
     }
 
     #[test]
     fn no_fire_for_referenced_payer() {
-        // `config` is init with `payer = authority`; the (mutable, non-signer)
+        // `config` is init with `payer = authority`; the (explicitly mut, non-signer)
         // payer must not be flagged just because the body is empty.
-        let config = AccountField {
-            name: "config".to_string(),
-            type_name: "Account".to_string(),
-            mutable: false,
-            signer: false,
-            classification: Classification::DataAccount,
-            constraints: AccountConstraints {
+        let config = field_with(
+            "config",
+            Classification::DataAccount,
+            AccountConstraints {
                 init: true,
                 payer: Some("authority".to_string()),
                 ..Default::default()
             },
-        };
+        );
         let authority = field("authority", true, Classification::SystemAccount);
         assert!(lock001("", &[config, authority]).is_empty());
     }

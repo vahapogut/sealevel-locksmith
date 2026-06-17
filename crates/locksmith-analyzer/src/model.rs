@@ -71,15 +71,31 @@ pub struct AccountsStruct {
 }
 
 /// A single field inside an `Accounts` struct.
+///
+/// `explicit_mut` is the literal `#[account(mut)]` token. `effective_writable` is
+/// the declared transaction-metadata writability, which also includes
+/// constraint-implied writes (init/realloc/close and referenced payer/close
+/// destination roles). Footprint calculations use `effective_writable`; LOCK001
+/// uses `explicit_mut`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountField {
     pub name: String,
     /// Normalized outer type name, e.g. `Account`, `Signer`, `Program`.
     pub type_name: String,
-    /// Whether the field carries `#[account(mut)]` (writable).
-    pub mutable: bool,
-    /// Whether the field is a signer (currently inferred from the type).
-    pub signer: bool,
+    /// Whether the field carries an explicit `#[account(mut)]` token.
+    pub explicit_mut: bool,
+    /// Whether the account is writable in the declared transaction metadata.
+    pub effective_writable: bool,
+    /// Deterministic, deduplicated reasons the account is `effective_writable`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub writable_reasons: Vec<String>,
+    /// Whether the field carries an explicit `#[account(signer)]` constraint.
+    pub explicit_signer_constraint: bool,
+    /// Whether the account is a signer (`Signer` type or `#[account(signer)]`).
+    pub effective_signer: bool,
+    /// Reasons the account is `effective_signer` (`signer_type`/`signer_constraint`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub signer_reasons: Vec<String>,
     pub classification: Classification,
     /// Anchor constraints relevant to mutation (init/close/realloc/payer/...).
     #[serde(default, skip_serializing_if = "AccountConstraints::is_default")]

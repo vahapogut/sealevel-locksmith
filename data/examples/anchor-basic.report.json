@@ -6,7 +6,7 @@
   "summary": {
     "instructions_total": 2,
     "accounts_total": 5,
-    "writable_accounts_total": 2,
+    "writable_accounts_total": 3,
     "high_lock_instructions": 0,
     "warnings_total": 0
   },
@@ -15,21 +15,26 @@
       "name": "initialize",
       "accounts_struct": "Initialize",
       "accounts_total": 3,
-      "writable_accounts": 1,
-      "readonly_accounts": 2,
+      "writable_accounts": 2,
+      "readonly_accounts": 1,
       "signers": 1,
       "program_accounts": 1,
       "sysvar_accounts": 0,
       "unchecked_accounts": 0,
       "remaining_accounts_usage": false,
-      "lock_score": 14,
+      "lock_score": 22,
       "label": "low",
       "accounts": [
         {
           "name": "pool",
           "type_name": "Account",
-          "mutable": false,
-          "signer": false,
+          "explicit_mut": false,
+          "effective_writable": true,
+          "writable_reasons": [
+            "init"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account",
           "constraints": {
             "init": true,
@@ -39,15 +44,26 @@
         {
           "name": "authority",
           "type_name": "Signer",
-          "mutable": true,
-          "signer": true,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut",
+            "init_payer"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_type"
+          ],
           "classification": "signer"
         },
         {
           "name": "system_program",
           "type_name": "Program",
-          "mutable": false,
-          "signer": false,
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "program"
         }
       ],
@@ -70,15 +86,25 @@
         {
           "name": "pool",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "authority",
           "type_name": "Signer",
-          "mutable": false,
-          "signer": true,
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_type"
+          ],
           "classification": "signer"
         }
       ],
@@ -92,8 +118,13 @@
         {
           "name": "pool",
           "type_name": "Account",
-          "mutable": false,
-          "signer": false,
+          "explicit_mut": false,
+          "effective_writable": true,
+          "writable_reasons": [
+            "init"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account",
           "constraints": {
             "init": true,
@@ -103,15 +134,26 @@
         {
           "name": "authority",
           "type_name": "Signer",
-          "mutable": true,
-          "signer": true,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut",
+            "init_payer"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_type"
+          ],
           "classification": "signer"
         },
         {
           "name": "system_program",
           "type_name": "Program",
-          "mutable": false,
-          "signer": false,
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "program"
         }
       ]
@@ -122,15 +164,25 @@
         {
           "name": "pool",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "authority",
           "type_name": "Signer",
-          "mutable": false,
-          "signer": true,
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_type"
+          ],
           "classification": "signer"
         }
       ]

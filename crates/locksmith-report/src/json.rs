@@ -19,16 +19,24 @@ mod tests {
         let pool = AccountField {
             name: "pool".to_string(),
             type_name: "Account".to_string(),
-            mutable: true,
-            signer: false,
+            explicit_mut: true,
+            effective_writable: true,
+            writable_reasons: vec!["explicit_mut".to_string()],
+            explicit_signer_constraint: false,
+            effective_signer: false,
+            signer_reasons: Vec::new(),
             classification: Classification::DataAccount,
             constraints: Default::default(),
         };
         let authority = AccountField {
             name: "authority".to_string(),
             type_name: "Signer".to_string(),
-            mutable: false,
-            signer: true,
+            explicit_mut: false,
+            effective_writable: false,
+            writable_reasons: Vec::new(),
+            explicit_signer_constraint: false,
+            effective_signer: true,
+            signer_reasons: vec!["signer_type".to_string()],
             classification: Classification::Signer,
             constraints: Default::default(),
         };

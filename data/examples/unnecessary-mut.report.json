@@ -28,15 +28,25 @@
         {
           "name": "config",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "authority",
           "type_name": "Signer",
-          "mutable": false,
-          "signer": true,
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_type"
+          ],
           "classification": "signer"
         }
       ],
@@ -58,15 +68,25 @@
         {
           "name": "config",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "authority",
           "type_name": "Signer",
-          "mutable": false,
-          "signer": true,
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_type"
+          ],
           "classification": "signer"
         }
       ]

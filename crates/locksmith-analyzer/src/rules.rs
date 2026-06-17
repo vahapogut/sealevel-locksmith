@@ -37,9 +37,9 @@ pub fn evaluate_instruction(ix: &Instruction) -> Vec<Warning> {
         });
     }
 
-    // LOCK003 / LOCK004: per-account checks.
+    // LOCK003 / LOCK004: per-account checks (use effective writability).
     for account in &ix.accounts {
-        if account.mutable
+        if account.effective_writable
             && matches!(
                 account.classification,
                 Classification::Program | Classification::Interface
@@ -57,7 +57,7 @@ pub fn evaluate_instruction(ix: &Instruction) -> Vec<Warning> {
             });
         }
 
-        if account.mutable && matches!(account.classification, Classification::Sysvar) {
+        if account.effective_writable && matches!(account.classification, Classification::Sysvar) {
             warnings.push(Warning {
                 rule: "LOCK004".to_string(),
                 severity: Severity::Medium,
@@ -154,8 +154,10 @@ const RULE_DOCS: &[RuleDoc] = &[
         name: "lock_budget_exceeded",
         status: RuleStatus::Implemented,
         heuristic: true,
-        meaning: "Fires when an instruction has more writable accounts than the budget \
-                  (default 6).",
+        meaning: "Fires when an instruction has more effective writable accounts than the \
+                  budget (default 6). Effective writability includes explicit mut plus \
+                  constraint-implied writes (init/realloc/close and referenced payer/close \
+                  destination roles).",
         severity_behavior: "medium when writable_accounts > 6, high when > 10.",
         why_solana: "Each writable account is locked for the transaction, so a high \
                      writable count reduces how many transactions can run in parallel.",
@@ -255,19 +257,31 @@ mod tests {
     use super::*;
     use crate::model::{AccountField, Instruction, Label};
 
-    fn account(name: &str, mutable: bool, classification: Classification) -> AccountField {
+    fn account(name: &str, writable: bool, classification: Classification) -> AccountField {
         AccountField {
             name: name.to_string(),
             type_name: "X".to_string(),
-            mutable,
-            signer: classification == Classification::Signer,
+            explicit_mut: writable,
+            effective_writable: writable,
+            writable_reasons: if writable {
+                vec!["explicit_mut".to_string()]
+            } else {
+                Vec::new()
+            },
+            explicit_signer_constraint: false,
+            effective_signer: classification == Classification::Signer,
+            signer_reasons: if classification == Classification::Signer {
+                vec!["signer_type".to_string()]
+            } else {
+                Vec::new()
+            },
             classification,
             constraints: Default::default(),
         }
     }
 
     fn instruction(accounts: Vec<AccountField>, lock_score: u32) -> Instruction {
-        let writable_accounts = accounts.iter().filter(|a| a.mutable).count();
+        let writable_accounts = accounts.iter().filter(|a| a.effective_writable).count();
         Instruction {
             name: "ix".to_string(),
             accounts_struct: "Ix".to_string(),

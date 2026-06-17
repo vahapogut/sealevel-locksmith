@@ -93,8 +93,8 @@ pub fn analyze(root: &Path) -> Result<Report> {
 fn build_instruction(handler: &Handler, s: &AccountsStruct) -> Instruction {
     let accounts = s.fields.clone();
     let accounts_total = accounts.len();
-    let writable_accounts = accounts.iter().filter(|a| a.mutable).count();
-    let signers = accounts.iter().filter(|a| a.signer).count();
+    let writable_accounts = accounts.iter().filter(|a| a.effective_writable).count();
+    let signers = accounts.iter().filter(|a| a.effective_signer).count();
     let program_accounts = accounts
         .iter()
         .filter(|a| {
@@ -116,7 +116,7 @@ fn build_instruction(handler: &Handler, s: &AccountsStruct) -> Instruction {
     let mutable_program_or_interface = accounts
         .iter()
         .filter(|a| {
-            a.mutable
+            a.effective_writable
                 && matches!(
                     a.classification,
                     Classification::Program | Classification::Interface
@@ -125,7 +125,7 @@ fn build_instruction(handler: &Handler, s: &AccountsStruct) -> Instruction {
         .count();
     let mutable_sysvar = accounts
         .iter()
-        .filter(|a| a.mutable && matches!(a.classification, Classification::Sysvar))
+        .filter(|a| a.effective_writable && matches!(a.classification, Classification::Sysvar))
         .count();
 
     let lock_score = score::lock_score(&ScoreInputs {
@@ -328,5 +328,66 @@ mod tests {
                 }
             "#,
         );
+    }
+
+    const INIT_PROGRAM: &str = r#"
+        pub fn create(ctx: Context<Create>) -> Result<()> { Ok(()) }
+
+        #[derive(Accounts)]
+        pub struct Create<'info> {
+            #[account(init, payer = funder, space = 8 + 64)]
+            pub config: Account<'info, Config>,
+            #[account(mut)]
+            pub funder: SystemAccount<'info>,
+            pub system_program: Program<'info, System>,
+        }
+    "#;
+
+    #[test]
+    fn init_and_payer_count_two_effective_writable() {
+        let dir = write_project("locksmith_init_count", INIT_PROGRAM);
+        let report = analyze(&dir).unwrap();
+        let ix = &report.instructions[0];
+        // config (init) + funder (mut + init_payer); system_program is read-only.
+        assert_eq!(ix.writable_accounts, 2);
+        assert_eq!(ix.readonly_accounts, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn adding_init_account_is_lock008_regression() {
+        use crate::baseline::Baseline;
+
+        // Baseline: only the (mutable) funder is writable.
+        let before = write_project(
+            "locksmith_reg_before",
+            r#"
+                pub fn create(ctx: Context<Create>) -> Result<()> { Ok(()) }
+
+                #[derive(Accounts)]
+                pub struct Create<'info> {
+                    #[account(mut)]
+                    pub funder: SystemAccount<'info>,
+                }
+            "#,
+        );
+        let baseline = Baseline::from_report(&analyze(&before).unwrap(), "t".to_string());
+
+        // Current: adds an init account, so the effective writable count rises.
+        let after = write_project("locksmith_reg_after", INIT_PROGRAM);
+        let report = analyze(&after).unwrap();
+        let outcome = diff::diff(&baseline, &report);
+        assert!(
+            outcome.regressions.iter().any(|w| w.rule == "LOCK008"),
+            "expected a LOCK008 regression, got {:?}",
+            outcome.regressions
+        );
+
+        // Identical footprint produces no regression.
+        let same = diff::diff(&baseline, &analyze(&before).unwrap());
+        assert!(same.regressions.is_empty());
+
+        let _ = fs::remove_dir_all(&before);
+        let _ = fs::remove_dir_all(&after);
     }
 }

@@ -17,6 +17,30 @@ implemented across phases.
 | LOCK009 | high_lock_score               | implemented | medium                            | The computed `lock_score` is >= 70.                                          |
 | LOCK010 | missing_instruction_mapping   | implemented | low                               | An `Accounts` struct could not be mapped to a handler.                       |
 
+## Effective account metadata (v0.1 model)
+
+The report distinguishes the **explicit mut constraint** from **effective writable**
+metadata. Each account field carries:
+
+- `explicit_mut` — the literal `#[account(mut)]` token.
+- `effective_writable` — whether the account is writable in the declared
+  transaction metadata, including constraint-implied writes.
+- `writable_reasons` — deterministic, deduplicated reasons:
+  `explicit_mut`, `init`, `init_if_needed`, `realloc`, `close_source`,
+  `init_payer`, `realloc_payer`, `close_destination`.
+- `explicit_signer_constraint` / `effective_signer` / `signer_reasons`
+  (`signer_type`, `signer_constraint`).
+
+All footprint math (`writable_accounts`, `readonly_accounts`,
+`writable_accounts_total`, LOCK002, `lock_score`, baselines, LOCK008, Markdown
+tables, CLI output) uses **effective writable**. LOCK001 uses **explicit mut**.
+
+Terminology used throughout: *declared writable-account footprint*, *effective
+writable account*, *explicit mut constraint*, *constraint-implied writability*.
+The schema version stays `0.1.0` (no public release yet); there is no migration
+code. `zero` is used only as LOCK001 constraint-driven suppression, not for
+effective-writable counting.
+
 ## Scoring
 
 `lock_score` is a 0–100 account-lock footprint signal — **not** a security or

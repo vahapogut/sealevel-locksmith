@@ -39,9 +39,15 @@ making conflicts with other transactions more likely.
 - Point the tool at an Anchor program directory.
 - Traverse and parse Rust source with [`syn`].
 - Detect structs annotated with `#[derive(Accounts)]` and extract each field's
-  name, normalized type, `#[account(mut)]` status, and classification.
+  name, normalized type, classification, and writability — distinguishing the
+  **explicit `mut` constraint** (`explicit_mut`) from the **effective writable**
+  metadata (`effective_writable`), which also includes constraint-implied writes
+  (`init`/`init_if_needed`/`realloc`/`close` and referenced `payer`/`close`
+  destination roles, recorded in `writable_reasons`). Signers are likewise
+  `effective_signer` (from the `Signer` type or `#[account(signer)]`).
 - Map handlers (`pub fn swap(ctx: Context<Swap>, ...)`) to their `Accounts`
-  struct to produce **instruction-level account footprint**.
+  struct to produce **instruction-level account footprint** using effective
+  writability.
 - Compute a deterministic **`lock_score`** (0–100) with a `low`/`medium`/`high`
   label.
 - Run the first rules: **LOCK002** (writable-account budget), **LOCK003**

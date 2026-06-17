@@ -35,11 +35,11 @@ pub struct BaselineInstruction {
     pub accounts: Vec<BaselineAccount>,
 }
 
-/// An account name and its mutability, captured in a baseline.
+/// An account name and its effective writability, captured in a baseline.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BaselineAccount {
     pub name: String,
-    pub mutable: bool,
+    pub effective_writable: bool,
 }
 
 impl Baseline {
@@ -61,7 +61,7 @@ impl Baseline {
                     .iter()
                     .map(|a| BaselineAccount {
                         name: a.name.clone(),
-                        mutable: a.mutable,
+                        effective_writable: a.effective_writable,
                     })
                     .collect(),
             })

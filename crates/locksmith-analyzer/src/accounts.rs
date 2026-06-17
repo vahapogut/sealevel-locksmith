@@ -4,6 +4,8 @@
 //! Everything here is a **heuristic** source-level pass. It does not compile the
 //! target program; it only inspects the parsed `syn` AST.
 
+use std::collections::HashMap;
+
 use proc_macro2::TokenTree;
 
 use crate::model::{AccountConstraints, AccountField, AccountsStruct, Classification};
@@ -41,22 +43,11 @@ fn struct_to_accounts(s: &syn::ItemStruct) -> Option<AccountsStruct> {
 
     let mut fields = Vec::new();
     if let syn::Fields::Named(named) = &s.fields {
-        for field in &named.named {
-            let name = field
-                .ident
-                .as_ref()
-                .map(|i| i.to_string())
-                .unwrap_or_default();
-            let type_name = normalize_type_name(&field.ty);
-            let classification = classify(&type_name);
-            fields.push(AccountField {
-                name,
-                mutable: field_is_mut(&field.attrs),
-                signer: classification == Classification::Signer,
-                classification,
-                type_name,
-                constraints: parse_constraints(&field.attrs),
-            });
+        fields = named.named.iter().map(build_field).collect();
+        add_referenced_writable_reasons(&mut fields);
+        for field in &mut fields {
+            field.writable_reasons = finalize_reasons(std::mem::take(&mut field.writable_reasons));
+            field.effective_writable = !field.writable_reasons.is_empty();
         }
     }
 
@@ -64,6 +55,115 @@ fn struct_to_accounts(s: &syn::ItemStruct) -> Option<AccountsStruct> {
         name: s.ident.to_string(),
         fields,
     })
+}
+
+/// Build a field with its self-derived writable reasons and signer info. Reasons
+/// driven by *other* fields' constraints are added later by
+/// [`add_referenced_writable_reasons`], and `effective_writable` is finalized
+/// after that.
+fn build_field(field: &syn::Field) -> AccountField {
+    let name = field
+        .ident
+        .as_ref()
+        .map(|i| i.to_string())
+        .unwrap_or_default();
+    let type_name = normalize_type_name(&field.ty);
+    let classification = classify(&type_name);
+    let constraints = parse_constraints(&field.attrs);
+    let explicit_mut = field_is_mut(&field.attrs);
+    let explicit_signer_constraint = field_has_signer(&field.attrs);
+
+    let mut writable_reasons = Vec::new();
+    if explicit_mut {
+        writable_reasons.push("explicit_mut".to_string());
+    }
+    if constraints.init {
+        writable_reasons.push("init".to_string());
+    }
+    if constraints.init_if_needed {
+        writable_reasons.push("init_if_needed".to_string());
+    }
+    if constraints.realloc {
+        writable_reasons.push("realloc".to_string());
+    }
+    if constraints.close_target.is_some() {
+        writable_reasons.push("close_source".to_string());
+    }
+
+    let mut signer_reasons = Vec::new();
+    if classification == Classification::Signer {
+        signer_reasons.push("signer_type".to_string());
+    }
+    if explicit_signer_constraint {
+        signer_reasons.push("signer_constraint".to_string());
+    }
+    let effective_signer = !signer_reasons.is_empty();
+
+    AccountField {
+        name,
+        type_name,
+        explicit_mut,
+        effective_writable: false,
+        writable_reasons,
+        explicit_signer_constraint,
+        effective_signer,
+        signer_reasons,
+        classification,
+        constraints,
+    }
+}
+
+/// Add writable reasons that come from another field's constraints: a `payer`
+/// for init/init_if_needed (`init_payer`), a `realloc::payer` (`realloc_payer`),
+/// and a `close` destination (`close_destination`).
+fn add_referenced_writable_reasons(fields: &mut [AccountField]) {
+    let mut additions: Vec<(String, &'static str)> = Vec::new();
+    for field in fields.iter() {
+        let c = &field.constraints;
+        if c.init || c.init_if_needed {
+            if let Some(payer) = &c.payer {
+                additions.push((payer.clone(), "init_payer"));
+            }
+        }
+        if let Some(payer) = &c.realloc_payer {
+            additions.push((payer.clone(), "realloc_payer"));
+        }
+        if let Some(target) = &c.close_target {
+            additions.push((target.clone(), "close_destination"));
+        }
+    }
+
+    let index: HashMap<String, usize> = fields
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (f.name.clone(), i))
+        .collect();
+    for (name, reason) in additions {
+        if let Some(&i) = index.get(&name) {
+            fields[i].writable_reasons.push(reason.to_string());
+        }
+    }
+}
+
+/// Sort writable reasons into a stable canonical order and deduplicate them.
+fn finalize_reasons(mut reasons: Vec<String>) -> Vec<String> {
+    reasons.sort_by_key(|r| reason_rank(r));
+    reasons.dedup();
+    reasons
+}
+
+fn reason_rank(reason: &str) -> u8 {
+    match reason {
+        "explicit_mut" => 0,
+        "init" => 1,
+        "init_if_needed" => 2,
+        "realloc" => 3,
+        "close_source" => 4,
+        "init_payer" => 5,
+        "realloc_payer" => 6,
+        "close_destination" => 7,
+        _ => 8,
+    }
 }
 
 /// True if the struct has a `#[derive(..., Accounts, ...)]` attribute.
@@ -83,6 +183,14 @@ fn field_is_mut(attrs: &[syn::Attribute]) -> bool {
         .iter()
         .filter(|a| a.path().is_ident("account"))
         .any(|a| meta_list_has_ident(a, "mut"))
+}
+
+/// True if a field carries an explicit `#[account(signer)]` constraint.
+fn field_has_signer(attrs: &[syn::Attribute]) -> bool {
+    attrs
+        .iter()
+        .filter(|a| a.path().is_ident("account"))
+        .any(|a| meta_list_has_ident(a, "signer"))
 }
 
 /// Parse mutation-relevant Anchor constraints from a field's `#[account(...)]`.
@@ -297,12 +405,141 @@ mod tests {
             }
         "#;
         let fields = &extract_accounts_structs(&parse(src))[0].fields;
-        assert!(fields[0].mutable, "pool with mut should be writable");
         assert!(
-            !fields[1].mutable,
-            "authority without account attr is read-only"
+            fields[0].explicit_mut,
+            "pool with mut is explicitly mutable"
         );
-        assert!(!fields[2].mutable, "init without mut is not writable");
+        assert!(
+            !fields[1].explicit_mut,
+            "authority without account attr is not explicit mut"
+        );
+        assert!(
+            !fields[2].explicit_mut,
+            "init without mut is not explicit mut"
+        );
+    }
+
+    fn field_named<'a>(s: &'a AccountsStruct, name: &str) -> &'a AccountField {
+        s.fields.iter().find(|f| f.name == name).expect("field")
+    }
+
+    #[test]
+    fn init_account_is_effective_writable_without_explicit_mut() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct Initialize<'info> {
+                #[account(init, payer = authority, space = 8 + 64)]
+                pub config: Account<'info, Config>,
+                #[account(mut)]
+                pub authority: Signer<'info>,
+                pub system_program: Program<'info, System>,
+            }
+        "#;
+        let s = &extract_accounts_structs(&parse(src))[0];
+
+        let config = field_named(s, "config");
+        assert!(!config.explicit_mut);
+        assert!(config.effective_writable);
+        assert!(config.writable_reasons.contains(&"init".to_string()));
+
+        let authority = field_named(s, "authority");
+        assert!(authority.effective_writable);
+        assert!(authority
+            .writable_reasons
+            .contains(&"explicit_mut".to_string()));
+        assert!(authority
+            .writable_reasons
+            .contains(&"init_payer".to_string()));
+
+        let system_program = field_named(s, "system_program");
+        assert!(!system_program.effective_writable);
+    }
+
+    #[test]
+    fn realloc_target_and_payer_are_effective_writable() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct Resize<'info> {
+                #[account(realloc = new_size, realloc::payer = payer, realloc::zero = true)]
+                pub config: Account<'info, Config>,
+                #[account(mut)]
+                pub payer: Signer<'info>,
+            }
+        "#;
+        let s = &extract_accounts_structs(&parse(src))[0];
+        assert!(field_named(s, "config").effective_writable);
+        assert!(field_named(s, "config")
+            .writable_reasons
+            .contains(&"realloc".to_string()));
+        assert!(field_named(s, "payer")
+            .writable_reasons
+            .contains(&"realloc_payer".to_string()));
+    }
+
+    #[test]
+    fn close_source_and_destination_are_effective_writable() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct CloseConfig<'info> {
+                #[account(close = destination)]
+                pub config: Account<'info, Config>,
+                #[account(mut)]
+                pub destination: SystemAccount<'info>,
+            }
+        "#;
+        let s = &extract_accounts_structs(&parse(src))[0];
+        assert!(field_named(s, "config")
+            .writable_reasons
+            .contains(&"close_source".to_string()));
+        assert!(field_named(s, "destination")
+            .writable_reasons
+            .contains(&"close_destination".to_string()));
+    }
+
+    #[test]
+    fn plain_readonly_account_is_not_writable() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct Read<'info> {
+                pub config: Account<'info, Config>,
+            }
+        "#;
+        let s = &extract_accounts_structs(&parse(src))[0];
+        assert!(!field_named(s, "config").effective_writable);
+        assert!(field_named(s, "config").writable_reasons.is_empty());
+    }
+
+    #[test]
+    fn signer_constraint_makes_effective_signer() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct C<'info> {
+                #[account(signer)]
+                pub authority: UncheckedAccount<'info>,
+            }
+        "#;
+        let s = &extract_accounts_structs(&parse(src))[0];
+        let authority = field_named(s, "authority");
+        assert!(authority.effective_signer);
+        assert!(authority
+            .signer_reasons
+            .contains(&"signer_constraint".to_string()));
+    }
+
+    #[test]
+    fn signer_type_makes_effective_signer() {
+        let src = r#"
+            #[derive(Accounts)]
+            pub struct C<'info> {
+                pub authority: Signer<'info>,
+            }
+        "#;
+        let s = &extract_accounts_structs(&parse(src))[0];
+        let authority = field_named(s, "authority");
+        assert!(authority.effective_signer);
+        assert!(authority
+            .signer_reasons
+            .contains(&"signer_type".to_string()));
     }
 
     #[test]

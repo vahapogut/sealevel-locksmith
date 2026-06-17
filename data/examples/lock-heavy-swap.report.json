@@ -28,78 +28,130 @@
         {
           "name": "pool_config",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "pool_authority",
           "type_name": "Signer",
-          "mutable": false,
-          "signer": true,
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_type"
+          ],
           "classification": "signer"
         },
         {
           "name": "user_source",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "user_destination",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "pool_source_vault",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "pool_destination_vault",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "lp_mint",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "fee_account",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "oracle",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "token_program",
           "type_name": "Program",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "program"
         },
         {
           "name": "system_program",
           "type_name": "Program",
-          "mutable": false,
-          "signer": false,
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "program"
         }
       ],
@@ -133,78 +185,130 @@
         {
           "name": "pool_config",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "pool_authority",
           "type_name": "Signer",
-          "mutable": false,
-          "signer": true,
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_type"
+          ],
           "classification": "signer"
         },
         {
           "name": "user_source",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "user_destination",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "pool_source_vault",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "pool_destination_vault",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "lp_mint",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "fee_account",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "oracle",
           "type_name": "Account",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "data_account"
         },
         {
           "name": "token_program",
           "type_name": "Program",
-          "mutable": true,
-          "signer": false,
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "program"
         },
         {
           "name": "system_program",
           "type_name": "Program",
-          "mutable": false,
-          "signer": false,
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
           "classification": "program"
         }
       ]

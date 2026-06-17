@@ -12,7 +12,9 @@ the network, a wallet, private keys, or signing.
   - `parser.rs` — walk the project for `.rs` files (skipping `target/`,
     `node_modules/`, etc.) and parse each with `syn`.
   - `accounts.rs` — find `#[derive(Accounts)]` structs; normalize field types,
-    detect `#[account(mut)]`, and classify each field.
+    classify each field, parse Anchor constraints, and compute `explicit_mut`
+    vs `effective_writable` (with `writable_reasons`) and `effective_signer`
+    (with `signer_reasons`).
   - `handlers.rs` — map handler functions (`Context<Struct>`) to their accounts
     struct and detect `remaining_accounts` usage.
   - `score.rs` — deterministic `lock_score` and label.
