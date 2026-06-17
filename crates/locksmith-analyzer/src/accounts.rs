@@ -1,11 +1,12 @@
-//! Detection of Anchor `#[derive(Accounts)]` structs and their fields.
+//! Detection of Anchor `#[derive(Accounts)]` structs, field type normalization,
+//! and account classification.
 //!
 //! Everything here is a **heuristic** source-level pass. It does not compile the
 //! target program; it only inspects the parsed `syn` AST.
 
 use proc_macro2::TokenTree;
 
-use crate::model::{AccountField, AccountsStruct};
+use crate::model::{AccountField, AccountsStruct, Classification};
 
 /// Extract every `#[derive(Accounts)]` struct from a parsed file, recursing into
 /// inline modules (Anchor projects often nest contexts inside `mod` blocks).
@@ -46,10 +47,14 @@ fn struct_to_accounts(s: &syn::ItemStruct) -> Option<AccountsStruct> {
                 .as_ref()
                 .map(|i| i.to_string())
                 .unwrap_or_default();
+            let type_name = normalize_type_name(&field.ty);
+            let classification = classify(&type_name);
             fields.push(AccountField {
                 name,
-                type_name: outer_type_name(&field.ty),
                 mutable: field_is_mut(&field.attrs),
+                signer: classification == Classification::Signer,
+                classification,
+                type_name,
             });
         }
     }
@@ -93,18 +98,53 @@ fn meta_list_has_ident(attr: &syn::Attribute, ident: &str) -> bool {
     false
 }
 
-/// Outer type name: the last path segment of the field type. For example
+/// Normalize a field type to its account type name, unwrapping the common
+/// `Box<...>` and `Option<...>` wrappers to the inner account type.
+///
 /// `Account<'info, Pool>` -> `Account`, `Signer<'info>` -> `Signer`,
-/// `Box<Account<'info, Pool>>` -> `Box`. Fuller unwrapping is a later phase.
-fn outer_type_name(ty: &syn::Type) -> String {
-    match ty {
-        syn::Type::Path(tp) => tp
-            .path
-            .segments
-            .last()
-            .map(|seg| seg.ident.to_string())
-            .unwrap_or_else(|| "unknown".to_string()),
-        _ => "unknown".to_string(),
+/// `Box<Account<'info, Pool>>` -> `Account`, `Option<Account<'info, Pool>>` ->
+/// `Account`. Anything we cannot resolve becomes `unknown`.
+pub fn normalize_type_name(ty: &syn::Type) -> String {
+    if let syn::Type::Path(tp) = ty {
+        if let Some(seg) = tp.path.segments.last() {
+            let ident = seg.ident.to_string();
+            if matches!(ident.as_str(), "Box" | "Option") {
+                if let Some(inner) = first_type_arg(&seg.arguments) {
+                    return normalize_type_name(inner);
+                }
+            }
+            return ident;
+        }
+    }
+    "unknown".to_string()
+}
+
+fn first_type_arg(args: &syn::PathArguments) -> Option<&syn::Type> {
+    if let syn::PathArguments::AngleBracketed(ab) = args {
+        for arg in &ab.args {
+            if let syn::GenericArgument::Type(t) = arg {
+                return Some(t);
+            }
+        }
+    }
+    None
+}
+
+/// Map a normalized account type name to a coarse classification.
+pub fn classify(type_name: &str) -> Classification {
+    match type_name {
+        "Account" => Classification::DataAccount,
+        "AccountLoader" => Classification::AccountLoader,
+        "Signer" => Classification::Signer,
+        "Program" => Classification::Program,
+        "Interface" => Classification::Interface,
+        "Sysvar" => Classification::Sysvar,
+        "UncheckedAccount" => Classification::Unchecked,
+        "SystemAccount" => Classification::SystemAccount,
+        "InterfaceAccount" => Classification::DataAccount,
+        "Mint" => Classification::Mint,
+        "TokenAccount" => Classification::TokenAccount,
+        _ => Classification::Unknown,
     }
 }
 
@@ -114,6 +154,11 @@ mod tests {
 
     fn parse(src: &str) -> syn::File {
         syn::parse_file(src).expect("source should parse")
+    }
+
+    fn field_type(src: &str) -> String {
+        let structs = extract_accounts_structs(&parse(src));
+        structs[0].fields[0].type_name.clone()
     }
 
     #[test]
@@ -130,22 +175,45 @@ mod tests {
     }
 
     #[test]
-    fn extracts_field_names_and_types() {
-        let src = r#"
-            #[derive(Accounts)]
-            pub struct Update<'info> {
-                #[account(mut)]
-                pub pool: Account<'info, Pool>,
-                pub authority: Signer<'info>,
-            }
-        "#;
-        let structs = extract_accounts_structs(&parse(src));
-        let fields = &structs[0].fields;
-        assert_eq!(fields.len(), 2);
-        assert_eq!(fields[0].name, "pool");
-        assert_eq!(fields[0].type_name, "Account");
-        assert_eq!(fields[1].name, "authority");
-        assert_eq!(fields[1].type_name, "Signer");
+    fn normalizes_account_types() {
+        assert_eq!(
+            field_type(
+                r#"#[derive(Accounts)] pub struct C<'info> { pub a: Account<'info, Pool> }"#
+            ),
+            "Account"
+        );
+        assert_eq!(
+            field_type(r#"#[derive(Accounts)] pub struct C<'info> { pub a: Signer<'info> }"#),
+            "Signer"
+        );
+        assert_eq!(
+            field_type(
+                r#"#[derive(Accounts)] pub struct C<'info> { pub a: Program<'info, System> }"#
+            ),
+            "Program"
+        );
+        assert_eq!(
+            field_type(
+                r#"#[derive(Accounts)] pub struct C<'info> { pub a: Box<Account<'info, Pool>> }"#
+            ),
+            "Account"
+        );
+    }
+
+    #[test]
+    fn classifies_types() {
+        assert_eq!(classify("Account"), Classification::DataAccount);
+        assert_eq!(classify("AccountLoader"), Classification::AccountLoader);
+        assert_eq!(classify("Signer"), Classification::Signer);
+        assert_eq!(classify("Program"), Classification::Program);
+        assert_eq!(classify("Interface"), Classification::Interface);
+        assert_eq!(classify("Sysvar"), Classification::Sysvar);
+        assert_eq!(classify("UncheckedAccount"), Classification::Unchecked);
+        assert_eq!(classify("SystemAccount"), Classification::SystemAccount);
+        assert_eq!(classify("InterfaceAccount"), Classification::DataAccount);
+        assert_eq!(classify("Mint"), Classification::Mint);
+        assert_eq!(classify("TokenAccount"), Classification::TokenAccount);
+        assert_eq!(classify("Whatever"), Classification::Unknown);
     }
 
     #[test]

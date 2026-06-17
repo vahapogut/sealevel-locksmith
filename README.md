@@ -28,21 +28,31 @@ scheduler uses this metadata to run non-conflicting transactions in parallel.
 Unnecessary writable accounts widen the set of locks an instruction takes,
 making conflicts with other transactions more likely.
 
-## What this version can do (v0.1, first pass)
+## What this version can do
 
 - Point the tool at an Anchor program directory.
 - Traverse and parse Rust source with [`syn`].
-- Detect structs annotated with `#[derive(Accounts)]`.
-- Extract each field's name, outer type name, and whether it is `#[account(mut)]`.
-- Emit a JSON report of the discovered Accounts structs and fields.
+- Detect structs annotated with `#[derive(Accounts)]` and extract each field's
+  name, normalized type, `#[account(mut)]` status, and classification.
+- Map handlers (`pub fn swap(ctx: Context<Swap>, ...)`) to their `Accounts`
+  struct to produce **instruction-level account footprint**.
+- Compute a deterministic **`lock_score`** (0–100) with a `low`/`medium`/`high`
+  label.
+- Run the first rules: **LOCK002** (writable-account budget), **LOCK003**
+  (mutable program/interface account), **LOCK004** (mutable sysvar), **LOCK009**
+  (high lock score), and **LOCK010** (unmapped `Accounts` struct).
+- Emit a JSON report (and a human-readable summary).
+
+> `lock_score` is an account-lock footprint signal, **not** a security score or a
+> performance guarantee.
 
 ## What it cannot do
 
 - It is **not** a security scanner, auditor, or formal verifier.
 - It does **not** use RPC, a wallet, private keys, seed phrases, or signing.
 - It does **not** prove correctness, safety, or performance.
-- Detection is **heuristic** and source-level only. Later phases add mutation
-  analysis, lock scoring, CPI heuristics, and baseline/diff for CI.
+- Detection is **heuristic** and source-level only. Mutation analysis (LOCK001),
+  CPI heuristics, and baseline/diff for CI come in later phases.
 
 ## Install & build
 
@@ -70,27 +80,32 @@ cargo run -p locksmith-cli -- scan examples/anchor-basic --output json
 
 ## Example output
 
-```json
-{
-  "schema_version": "0.1.0",
-  "project": { "path": "examples/anchor-basic" },
-  "accounts_structs": [
-    {
-      "name": "UpdatePool",
-      "fields": [
-        { "name": "pool", "type_name": "Account", "mutable": true },
-        { "name": "authority", "type_name": "Signer", "mutable": false }
-      ]
-    }
-  ]
-}
+Scanning the intentionally lock-heavy example:
+
+```bash
+cargo run -p locksmith-cli -- scan examples/lock-heavy-swap
+```
+
+```text
+Sealevel Locksmith — scan of examples/lock-heavy-swap
+Instructions: 1
+Writable accounts: 9 | Warnings: 3
+
+  swap [struct Swap]  writable=9 score=100 (high)
+    - LOCK002 (medium): Instruction has 9 writable accounts (budget 6); this instruction is lock-heavy.
+    - LOCK003 (high): Account 'token_program' appears to be a program/interface account but is marked mutable.
+    - LOCK009 (medium): Instruction lock_score is high (100); consider reducing writable accounts.
+
+Note: lock_score is an account-lock footprint signal, not a security score.
 ```
 
 ## Rules overview
 
-The full rule set (`LOCK001`–`LOCK010`) lands across later phases. See
-[`docs/rules.md`](docs/rules.md) for the design. This first pass focuses on
-reliable Anchor `Accounts` detection as the foundation.
+Implemented now: **LOCK002**, **LOCK003**, **LOCK004**, **LOCK009**, **LOCK010**.
+Planned: **LOCK001** (mutation analysis), **LOCK005**–**LOCK008** (remaining
+accounts, duplicate mutable, CPI propagation, baseline regression). See
+[`docs/rules.md`](docs/rules.md) for the full design and the `lock_score`
+weighting.
 
 ## CI usage
 

@@ -1,43 +1,169 @@
 //! Sealevel Locksmith analyzer core.
 //!
-//! Local, read-only, source-level analysis of Anchor/Solana programs. This
-//! first pass discovers `#[derive(Accounts)]` structs and their fields. It never
-//! touches the network, a wallet, private keys, or signing — it only reads and
-//! parses source files.
+//! Local, read-only, source-level analysis of Anchor/Solana programs. This pass
+//! discovers `#[derive(Accounts)]` structs, maps them to handler functions to
+//! produce instruction-level account footprint, computes a deterministic
+//! `lock_score`, and runs the first rules. It never touches the network, a
+//! wallet, private keys, or signing — it only reads and parses source files.
+//!
+//! `lock_score` is an account-lock footprint signal, **not** a security score or
+//! a performance guarantee.
 
 pub mod accounts;
+pub mod handlers;
 pub mod model;
 pub mod parser;
+pub mod rules;
+pub mod score;
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::Result;
 
-use model::{AccountsStruct, Project, Report, SCHEMA_VERSION};
+use handlers::Handler;
+use model::{
+    AccountsStruct, Classification, Instruction, Project, Report, Summary, Warning, SCHEMA_VERSION,
+};
+use score::ScoreInputs;
 
-/// Scan `root` for Anchor `Accounts` structs and produce a [`Report`].
+/// Scan `root` and produce an instruction-level [`Report`].
 ///
-/// Files that fail to parse are skipped (best-effort, read-only). The output is
-/// deterministic: structs are sorted by name for stable JSON/CI diffs.
+/// Files that fail to parse are skipped (best-effort, read-only). Output is
+/// deterministic: structs and instructions are sorted by name.
 pub fn analyze(root: &Path) -> Result<Report> {
     let mut accounts_structs: Vec<AccountsStruct> = Vec::new();
+    let mut handlers: Vec<Handler> = Vec::new();
 
     for path in parser::collect_rust_files(root) {
         // A file we cannot parse should not fail the whole scan.
         if let Ok(ast) = parser::parse_file(&path) {
             accounts_structs.extend(accounts::extract_accounts_structs(&ast));
+            handlers.extend(handlers::extract_handlers(&ast));
         }
     }
 
     accounts_structs.sort_by(|a, b| a.name.cmp(&b.name));
+
+    // Index structs by name for handler lookup.
+    let struct_by_name: BTreeMap<&str, &AccountsStruct> = accounts_structs
+        .iter()
+        .map(|s| (s.name.as_str(), s))
+        .collect();
+
+    // Build one instruction per handler that maps to a known struct.
+    let mut instructions: Vec<Instruction> = Vec::new();
+    let mut mapped_structs: Vec<String> = Vec::new();
+    for handler in &handlers {
+        if let Some(s) = struct_by_name.get(handler.accounts_struct.as_str()) {
+            mapped_structs.push(s.name.clone());
+            instructions.push(build_instruction(handler, s));
+        }
+    }
+    instructions.sort_by(|a, b| a.name.cmp(&b.name));
+
+    // LOCK010: structs with no handler mapping.
+    let mut warnings: Vec<Warning> = Vec::new();
+    for ix in &instructions {
+        warnings.extend(ix.warnings.iter().cloned());
+    }
+    for s in &accounts_structs {
+        if !mapped_structs.contains(&s.name) {
+            warnings.push(rules::missing_mapping_warning(&s.name));
+        }
+    }
+
+    let summary = build_summary(&instructions, warnings.len());
 
     Ok(Report {
         schema_version: SCHEMA_VERSION.to_string(),
         project: Project {
             path: normalize_path(root),
         },
+        summary,
+        instructions,
         accounts_structs,
+        warnings,
     })
+}
+
+fn build_instruction(handler: &Handler, s: &AccountsStruct) -> Instruction {
+    let accounts = s.fields.clone();
+    let accounts_total = accounts.len();
+    let writable_accounts = accounts.iter().filter(|a| a.mutable).count();
+    let signers = accounts.iter().filter(|a| a.signer).count();
+    let program_accounts = accounts
+        .iter()
+        .filter(|a| {
+            matches!(
+                a.classification,
+                Classification::Program | Classification::Interface
+            )
+        })
+        .count();
+    let sysvar_accounts = accounts
+        .iter()
+        .filter(|a| matches!(a.classification, Classification::Sysvar))
+        .count();
+    let unchecked_accounts = accounts
+        .iter()
+        .filter(|a| matches!(a.classification, Classification::Unchecked))
+        .count();
+
+    let mutable_program_or_interface = accounts
+        .iter()
+        .filter(|a| {
+            a.mutable
+                && matches!(
+                    a.classification,
+                    Classification::Program | Classification::Interface
+                )
+        })
+        .count();
+    let mutable_sysvar = accounts
+        .iter()
+        .filter(|a| a.mutable && matches!(a.classification, Classification::Sysvar))
+        .count();
+
+    let lock_score = score::lock_score(&ScoreInputs {
+        writable_accounts,
+        accounts_total,
+        remaining_accounts_usage: handler.uses_remaining_accounts,
+        mutable_program_or_interface,
+        mutable_sysvar,
+    });
+
+    let mut ix = Instruction {
+        name: handler.name.clone(),
+        accounts_struct: s.name.clone(),
+        accounts_total,
+        writable_accounts,
+        readonly_accounts: accounts_total - writable_accounts,
+        signers,
+        program_accounts,
+        sysvar_accounts,
+        unchecked_accounts,
+        remaining_accounts_usage: handler.uses_remaining_accounts,
+        lock_score,
+        label: score::label_for(lock_score),
+        accounts,
+        warnings: Vec::new(),
+    };
+    ix.warnings = rules::evaluate_instruction(&ix);
+    ix
+}
+
+fn build_summary(instructions: &[Instruction], warnings_total: usize) -> Summary {
+    Summary {
+        instructions_total: instructions.len(),
+        accounts_total: instructions.iter().map(|i| i.accounts_total).sum(),
+        writable_accounts_total: instructions.iter().map(|i| i.writable_accounts).sum(),
+        high_lock_instructions: instructions
+            .iter()
+            .filter(|i| matches!(i.label, model::Label::High))
+            .count(),
+        warnings_total,
+    }
 }
 
 /// Normalize a path to forward slashes so reports are identical across OSes.
@@ -50,14 +176,21 @@ mod tests {
     use super::*;
     use std::fs;
 
-    #[test]
-    fn analyze_discovers_accounts_structs() {
-        let dir = std::env::temp_dir().join("locksmith_analyze_test");
+    fn write_project(name: &str, source: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(name);
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("src")).unwrap();
-        fs::write(
-            dir.join("src").join("lib.rs"),
+        fs::write(dir.join("src").join("lib.rs"), source).unwrap();
+        dir
+    }
+
+    #[test]
+    fn maps_handler_to_instruction() {
+        let dir = write_project(
+            "locksmith_map_test",
             r#"
+                pub fn update_pool(ctx: Context<UpdatePool>, v: u64) -> Result<()> { Ok(()) }
+
                 #[derive(Accounts)]
                 pub struct UpdatePool<'info> {
                     #[account(mut)]
@@ -65,17 +198,31 @@ mod tests {
                     pub authority: Signer<'info>,
                 }
             "#,
-        )
-        .unwrap();
-
+        );
         let report = analyze(&dir).unwrap();
-        assert_eq!(report.schema_version, "0.1.0");
-        assert_eq!(report.accounts_structs.len(), 1);
-        let s = &report.accounts_structs[0];
-        assert_eq!(s.name, "UpdatePool");
-        assert!(s.fields[0].mutable);
-        assert!(!s.fields[1].mutable);
+        assert_eq!(report.instructions.len(), 1);
+        let ix = &report.instructions[0];
+        assert_eq!(ix.name, "update_pool");
+        assert_eq!(ix.accounts_struct, "UpdatePool");
+        assert_eq!(ix.writable_accounts, 1);
+        assert_eq!(ix.signers, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
+    #[test]
+    fn unmapped_struct_emits_lock010() {
+        let dir = write_project(
+            "locksmith_lock010_test",
+            r#"
+                #[derive(Accounts)]
+                pub struct Orphan<'info> {
+                    pub authority: Signer<'info>,
+                }
+            "#,
+        );
+        let report = analyze(&dir).unwrap();
+        assert!(report.instructions.is_empty());
+        assert!(report.warnings.iter().any(|w| w.rule == "LOCK010"));
         let _ = fs::remove_dir_all(&dir);
     }
 }

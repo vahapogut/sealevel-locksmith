@@ -11,11 +11,14 @@ the network, a wallet, private keys, or signing.
   to unit test:
   - `parser.rs` — walk the project for `.rs` files (skipping `target/`,
     `node_modules/`, etc.) and parse each with `syn`.
-  - `accounts.rs` — find `#[derive(Accounts)]` structs and extract field name,
-    outer type name, and `#[account(mut)]` status.
+  - `accounts.rs` — find `#[derive(Accounts)]` structs; normalize field types,
+    detect `#[account(mut)]`, and classify each field.
+  - `handlers.rs` — map handler functions (`Context<Struct>`) to their accounts
+    struct and detect `remaining_accounts` usage.
+  - `score.rs` — deterministic `lock_score` and label.
+  - `rules.rs` — the rule engine (LOCK002/003/004/009/010 implemented).
   - `model.rs` — serde report types.
-  - Future modules: `mutation.rs`, `cpi.rs`, `rules.rs`, `score.rs`,
-    `baseline.rs`, `diff.rs`.
+  - Future modules: `mutation.rs` (LOCK001), `cpi.rs`, `baseline.rs`, `diff.rs`.
 - **`locksmith-report`** — render a report. `json.rs` ships first; `markdown.rs`
   follows.
 

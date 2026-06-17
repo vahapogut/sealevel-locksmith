@@ -87,13 +87,40 @@ fn run() -> Result<ExitCode> {
 
 fn print_text(report: &Report) {
     println!("Sealevel Locksmith — scan of {}", report.project.path);
-    println!("Accounts structs found: {}", report.accounts_structs.len());
-    for s in &report.accounts_structs {
+    println!("Instructions: {}", report.summary.instructions_total);
+    println!(
+        "Writable accounts: {} | Warnings: {}",
+        report.summary.writable_accounts_total, report.summary.warnings_total
+    );
+
+    for ix in &report.instructions {
+        let label = format!("{:?}", ix.label).to_lowercase();
         println!();
-        println!("  {} ({} fields)", s.name, s.fields.len());
-        for f in &s.fields {
-            let marker = if f.mutable { "mut" } else { "ro " };
-            println!("    [{marker}] {}: {}", f.name, f.type_name);
+        println!(
+            "  {} [struct {}]  writable={} score={} ({})",
+            ix.name, ix.accounts_struct, ix.writable_accounts, ix.lock_score, label
+        );
+        for w in &ix.warnings {
+            let sev = format!("{:?}", w.severity).to_lowercase();
+            println!("    - {} ({sev}): {}", w.rule, w.message);
         }
     }
+
+    // Project-level warnings without an instruction context (e.g. LOCK010).
+    let orphan_warnings: Vec<_> = report
+        .warnings
+        .iter()
+        .filter(|w| w.instruction.is_none())
+        .collect();
+    if !orphan_warnings.is_empty() {
+        println!();
+        println!("  Project-level warnings:");
+        for w in orphan_warnings {
+            let sev = format!("{:?}", w.severity).to_lowercase();
+            println!("    - {} ({sev}): {}", w.rule, w.message);
+        }
+    }
+
+    println!();
+    println!("Note: lock_score is an account-lock footprint signal, not a security score.");
 }
