@@ -1,0 +1,332 @@
+{
+  "schema_version": "0.1.0",
+  "project": {
+    "path": "examples/anchor-realistic"
+  },
+  "summary": {
+    "instructions_total": 2,
+    "accounts_total": 10,
+    "writable_accounts_total": 5,
+    "high_lock_instructions": 0,
+    "warnings_total": 1
+  },
+  "instructions": [
+    {
+      "name": "initialize",
+      "accounts_struct": "Initialize",
+      "accounts_total": 4,
+      "writable_accounts": 3,
+      "readonly_accounts": 1,
+      "signers": 2,
+      "program_accounts": 1,
+      "sysvar_accounts": 0,
+      "unchecked_accounts": 0,
+      "remaining_accounts_usage": false,
+      "lock_score": 32,
+      "label": "low",
+      "accounts": [
+        {
+          "name": "config",
+          "type_name": "Account",
+          "explicit_mut": false,
+          "effective_writable": true,
+          "writable_reasons": [
+            "init"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
+          "classification": "data_account",
+          "constraints": {
+            "init": true,
+            "payer": "authority",
+            "has_seeds": true
+          }
+        },
+        {
+          "name": "treasury",
+          "type_name": "Account",
+          "explicit_mut": false,
+          "effective_writable": true,
+          "writable_reasons": [
+            "init"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "init_non_pda"
+          ],
+          "classification": "data_account",
+          "constraints": {
+            "init": true,
+            "payer": "authority"
+          }
+        },
+        {
+          "name": "authority",
+          "type_name": "Signer",
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut",
+            "init_payer"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_type"
+          ],
+          "classification": "signer"
+        },
+        {
+          "name": "system_program",
+          "type_name": "Program",
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
+          "classification": "program"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "name": "update_config",
+      "accounts_struct": "UpdateConfig",
+      "accounts_total": 6,
+      "writable_accounts": 2,
+      "readonly_accounts": 4,
+      "signers": 2,
+      "program_accounts": 1,
+      "sysvar_accounts": 1,
+      "unchecked_accounts": 1,
+      "remaining_accounts_usage": false,
+      "lock_score": 28,
+      "label": "low",
+      "accounts": [
+        {
+          "name": "config",
+          "type_name": "Account",
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "stats",
+          "type_name": "Account",
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "admin",
+          "type_name": "Signer",
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_type"
+          ],
+          "classification": "signer"
+        },
+        {
+          "name": "delegate",
+          "type_name": "UncheckedAccount",
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": true,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_constraint"
+          ],
+          "classification": "unchecked"
+        },
+        {
+          "name": "system_program",
+          "type_name": "Program",
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
+          "classification": "program"
+        },
+        {
+          "name": "rent",
+          "type_name": "Sysvar",
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
+          "classification": "sysvar"
+        }
+      ],
+      "warnings": [
+        {
+          "rule": "LOCK001",
+          "severity": "low",
+          "account": "stats",
+          "message": "Account 'stats' is marked mutable, but no obvious direct or constraint-driven mutation was detected. This may be unnecessary, but the result is heuristic.",
+          "instruction": "update_config"
+        }
+      ]
+    }
+  ],
+  "accounts_structs": [
+    {
+      "name": "Initialize",
+      "fields": [
+        {
+          "name": "config",
+          "type_name": "Account",
+          "explicit_mut": false,
+          "effective_writable": true,
+          "writable_reasons": [
+            "init"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
+          "classification": "data_account",
+          "constraints": {
+            "init": true,
+            "payer": "authority",
+            "has_seeds": true
+          }
+        },
+        {
+          "name": "treasury",
+          "type_name": "Account",
+          "explicit_mut": false,
+          "effective_writable": true,
+          "writable_reasons": [
+            "init"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "init_non_pda"
+          ],
+          "classification": "data_account",
+          "constraints": {
+            "init": true,
+            "payer": "authority"
+          }
+        },
+        {
+          "name": "authority",
+          "type_name": "Signer",
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut",
+            "init_payer"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_type"
+          ],
+          "classification": "signer"
+        },
+        {
+          "name": "system_program",
+          "type_name": "Program",
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
+          "classification": "program"
+        }
+      ]
+    },
+    {
+      "name": "UpdateConfig",
+      "fields": [
+        {
+          "name": "config",
+          "type_name": "Account",
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "stats",
+          "type_name": "Account",
+          "explicit_mut": true,
+          "effective_writable": true,
+          "writable_reasons": [
+            "explicit_mut"
+          ],
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
+          "classification": "data_account"
+        },
+        {
+          "name": "admin",
+          "type_name": "Signer",
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_type"
+          ],
+          "classification": "signer"
+        },
+        {
+          "name": "delegate",
+          "type_name": "UncheckedAccount",
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": true,
+          "effective_signer": true,
+          "signer_reasons": [
+            "signer_constraint"
+          ],
+          "classification": "unchecked"
+        },
+        {
+          "name": "system_program",
+          "type_name": "Program",
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
+          "classification": "program"
+        },
+        {
+          "name": "rent",
+          "type_name": "Sysvar",
+          "explicit_mut": false,
+          "effective_writable": false,
+          "explicit_signer_constraint": false,
+          "effective_signer": false,
+          "classification": "sysvar"
+        }
+      ]
+    }
+  ],
+  "warnings": [
+    {
+      "rule": "LOCK001",
+      "severity": "low",
+      "account": "stats",
+      "message": "Account 'stats' is marked mutable, but no obvious direct or constraint-driven mutation was detected. This may be unnecessary, but the result is heuristic.",
+      "instruction": "update_config"
+    }
+  ]
+}

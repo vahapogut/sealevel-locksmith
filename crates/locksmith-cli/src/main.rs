@@ -1,12 +1,13 @@
-//! `locksmith` — account-lock hygiene & writable-footprint analyzer for
-//! Solana/Anchor programs.
+//! `locksmith` — declared writable-account footprint analyzer for Solana Anchor
+//! programs.
 //!
-//! Local and read-only: no RPC, no wallet, no private keys, no signing.
+//! Local and read-only: no RPC, no wallet, no private keys, no signing. This is
+//! a static hygiene tool, not a security scanner.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 
 use locksmith_analyzer::analyze;
@@ -21,7 +22,10 @@ use locksmith_report::markdown::to_markdown;
 #[command(
     name = "locksmith",
     version,
-    about = "Account-lock hygiene & writable-footprint analyzer for Solana/Anchor"
+    about = "Declared writable-account footprint analyzer for Solana Anchor programs",
+    long_about = "Sealevel Locksmith statically analyzes Anchor program source for its declared \
+                  writable-account footprint and account-lock hygiene. Local and read-only; not a \
+                  security scanner."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -30,9 +34,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Scan an Anchor program directory and report its account footprint.
+    /// Analyze a local Anchor program source directory.
     Scan {
-        /// Path to the Anchor program directory.
+        /// Path to the Anchor program source directory.
         path: PathBuf,
         /// Output format.
         #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
@@ -41,17 +45,17 @@ enum Commands {
         #[arg(long)]
         save: Option<PathBuf>,
     },
-    /// Create a baseline JSON file for use with `check`.
+    /// Save the current declared writable-account footprint as a baseline.
     Baseline {
-        /// Path to the Anchor program directory.
+        /// Path to the Anchor program source directory.
         path: PathBuf,
         /// Output baseline file.
         #[arg(long)]
         out: PathBuf,
     },
-    /// Compare the current footprint against a baseline (LOCK008).
+    /// Compare the current footprint against a saved baseline (LOCK008).
     Check {
-        /// Path to the Anchor program directory.
+        /// Path to the Anchor program source directory.
         path: PathBuf,
         /// Baseline file to compare against.
         #[arg(long)]
@@ -60,7 +64,7 @@ enum Commands {
         #[arg(long)]
         fail_on_regression: bool,
     },
-    /// Explain a rule by code, e.g. LOCK008.
+    /// Explain a Locksmith rule (e.g. LOCK001).
     Explain {
         /// Rule code (e.g. LOCK002).
         rule: String,
@@ -88,6 +92,7 @@ fn run() -> Result<ExitCode> {
     let cli = Cli::parse();
     match cli.command {
         Commands::Scan { path, output, save } => {
+            validate_project_dir(&path)?;
             let report = analyze(&path)?;
             let rendered = match output {
                 OutputFormat::Json => to_json_string(&report)?,
@@ -104,6 +109,7 @@ fn run() -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Commands::Baseline { path, out } => {
+            validate_project_dir(&path)?;
             let report = analyze(&path)?;
             let baseline = Baseline::from_report(&report, baseline::now_iso8601());
             baseline::save(&baseline, &out)?;
@@ -119,6 +125,7 @@ fn run() -> Result<ExitCode> {
             baseline: baseline_path,
             fail_on_regression,
         } => {
+            validate_project_dir(&path)?;
             let baseline = baseline::load(&baseline_path)?;
             let report = analyze(&path)?;
             let outcome = diff::diff(&baseline, &report);
@@ -146,6 +153,20 @@ fn run() -> Result<ExitCode> {
             }
         },
     }
+}
+
+/// Validate that the scan target exists and is a directory, with a clear error.
+fn validate_project_dir(path: &Path) -> Result<()> {
+    if !path.exists() {
+        bail!("project path does not exist: {}", path.display());
+    }
+    if !path.is_dir() {
+        bail!(
+            "expected a directory but found a file: {} (point Locksmith at the program source directory)",
+            path.display()
+        );
+    }
+    Ok(())
 }
 
 fn render_text(report: &Report) -> String {
@@ -233,7 +254,8 @@ fn print_rule_doc(doc: &RuleDoc) {
         RuleStatus::Implemented => "implemented",
         RuleStatus::Planned => "planned",
     };
-    println!("{} — {}  [{}]", doc.code, doc.name, status);
+    println!("{} — {}", doc.code, doc.name);
+    println!("Status: {status}");
     println!("Heuristic: {}", if doc.heuristic { "yes" } else { "no" });
     println!();
     println!("What it means:");

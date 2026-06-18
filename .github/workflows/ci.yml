@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
 
 env:
   CARGO_TERM_COLOR: always
@@ -22,6 +23,12 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
       - name: Build
-        run: cargo build --workspace
+        run: cargo build --workspace --locked
+      - name: Smoke (anchor-basic)
+        run: cargo run -p locksmith-cli --locked -- scan examples/anchor-basic --output json
+      - name: Smoke (unnecessary-mut)
+        run: cargo run -p locksmith-cli --locked -- scan examples/unnecessary-mut --output json
+      - name: Smoke (lock-heavy-swap)
+        run: cargo run -p locksmith-cli --locked -- scan examples/lock-heavy-swap --output json

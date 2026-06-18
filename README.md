@@ -1,74 +1,39 @@
 # Sealevel Locksmith
 
-Open-source analyzer for the **declared writable-account footprint** of Solana
-and Anchor programs — a static Anchor account-lock hygiene signal.
+Open-source declared writable-account footprint analyzer for Solana Anchor programs.
 
 > **Disclaimer:** Sealevel Locksmith is not a security audit tool and does not
-> prove that a program is safe or optimized. It provides heuristic account-lock
-> footprint and writable-account hygiene signals for Solana and Anchor programs.
+> prove that a program is safe, performant, or optimized. It provides heuristic
+> static signals about declared writable-account footprint and Anchor
+> account-lock hygiene.
 
-> **Scope:** Sealevel Locksmith reports a static declared account footprint.
-> Runtime account metadata may still differ because of client-supplied
-> `AccountMeta` values, `remaining_accounts`, CPI behavior, helper functions,
-> composite account contexts, and unsupported syntax. Treat the output as a
-> hygiene signal, not a complete view of the runtime footprint.
+## Why account-lock hygiene matters
 
-## What problem does it solve?
+Solana's runtime decides which transactions can run in parallel from the accounts
+each transaction declares **writable** vs **read-only**. Every writable account is
+locked for the duration of the transaction, so marking more accounts writable than
+necessary increases lock contention and reduces parallel-execution potential.
 
-Solana's runtime decides which transactions can execute in parallel based on the
-accounts each transaction declares as **writable** vs **read-only**. When a
-program marks more accounts writable than it needs, those accounts get locked
-during execution, which increases lock contention and reduces parallel
-execution potential.
+Anchor makes it easy to write `#[account(mut)]`, and constraints like `init`,
+`realloc`, `close`, and `zero` imply writes too. Sealevel Locksmith makes a
+program's **declared** writable-account footprint visible and measurable, so teams
+can catch lock-heavy instructions and footprint regressions before deployment and
+in CI.
 
-Anchor makes it very easy to write `#[account(mut)]`. That is correct when an
-account's data or lamports are modified — but it is also easy to overuse.
-Sealevel Locksmith makes a program's writable-account footprint **visible and
-measurable** so teams can catch lock-heavy instructions before deployment and in
-CI.
+## What v0.1 analyzes
 
-## Why Solana account locks matter
+- `#[derive(Accounts)]` structs and their fields (across multiple files).
+- Handler → `Accounts` mapping (`pub fn swap(ctx: Context<Swap>, ...)`).
+- **Explicit mut** (`explicit_mut`) vs **effective writable** (`effective_writable`)
+  with `writable_reasons`, including Anchor constraint-implied writes
+  (`init`, `init_if_needed`, `realloc`, `close`, `zero`, and referenced
+  `payer`/`close` destination roles).
+- **Effective signer** (`effective_signer`) with `signer_reasons`
+  (`Signer` type, `#[account(signer)]`, plain non-PDA `init`/`init_if_needed`).
+- A deterministic `lock_score` (0–100) with `low`/`medium`/`high` labels.
+- Implemented rules and a baseline/regression check for CI.
 
-Each transaction explicitly lists its accounts and which ones are writable. The
-scheduler uses this metadata to run non-conflicting transactions in parallel.
-Unnecessary writable accounts widen the set of locks an instruction takes,
-making conflicts with other transactions more likely.
-
-## What this version can do
-
-- Point the tool at an Anchor program directory.
-- Traverse and parse Rust source with [`syn`].
-- Detect structs annotated with `#[derive(Accounts)]` and extract each field's
-  name, normalized type, classification, and writability — distinguishing the
-  **explicit `mut` constraint** (`explicit_mut`) from the **effective writable**
-  metadata (`effective_writable`), which also includes constraint-implied writes
-  (`init`/`init_if_needed`/`realloc`/`close` and referenced `payer`/`close`
-  destination roles, plus `zero`, recorded in `writable_reasons`). Signers are
-  likewise `effective_signer` — from the `Signer` type, `#[account(signer)]`, or a
-  plain non-PDA `init`/`init_if_needed` (whose new keypair signs); PDA and
-  associated-token initialization do not imply a normal signer.
-- Map handlers (`pub fn swap(ctx: Context<Swap>, ...)`) to their `Accounts`
-  struct to produce **instruction-level account footprint** using effective
-  writability.
-- Compute a deterministic **`lock_score`** (0–100) with a `low`/`medium`/`high`
-  label.
-- Run the first rules: **LOCK002** (writable-account budget), **LOCK003**
-  (mutable program/interface account), **LOCK004** (mutable sysvar), **LOCK009**
-  (high lock score), and **LOCK010** (unmapped `Accounts` struct).
-- Emit a JSON report (and a human-readable summary).
-
-> `lock_score` is an account-lock footprint signal, **not** a security score or a
-> performance guarantee.
-
-## What it cannot do
-
-- It is **not** a security scanner, auditor, or formal verifier.
-- It does **not** use RPC, a wallet, private keys, seed phrases, or signing.
-- It does **not** prove correctness, safety, or performance.
-- Detection is **heuristic** and source-level only. Mutation analysis (LOCK001),
-  CPI heuristics, and baseline/diff for CI come in later phases.
-
-## Install & build
+## Installation
 
 Requires a stable Rust toolchain.
 
@@ -78,7 +43,19 @@ cd sealevel-locksmith
 cargo build --workspace
 ```
 
-## Usage
+Install the CLI locally:
+
+```bash
+cargo install --path crates/locksmith-cli
+```
+
+## Quick start
+
+```bash
+cargo run -p locksmith-cli -- scan examples/anchor-basic
+```
+
+## Commands
 
 ```text
 locksmith scan <PATH> [--output text|json|markdown] [--save <FILE>]
@@ -87,43 +64,12 @@ locksmith check <PATH> --baseline <FILE> [--fail-on-regression]
 locksmith explain <RULE_CODE>
 ```
 
-Human-readable summary:
+- **scan** — analyze a local Anchor program source directory.
+- **baseline** — save the current declared writable-account footprint.
+- **check** — compare the current footprint against a saved baseline.
+- **explain** — explain a Locksmith rule.
 
-```bash
-cargo run -p locksmith-cli -- scan examples/anchor-basic
-```
-
-JSON or Markdown report (optionally saved to a file):
-
-```bash
-cargo run -p locksmith-cli -- scan examples/anchor-basic --output json
-cargo run -p locksmith-cli -- scan examples/lock-heavy-swap --output markdown \
-  --save ./data/examples/lock-heavy-swap.report.md
-```
-
-Create a baseline and check the current footprint against it:
-
-```bash
-cargo run -p locksmith-cli -- baseline examples/lock-heavy-swap \
-  --out ./data/examples/lock-heavy-swap.baseline.json
-
-cargo run -p locksmith-cli -- check examples/lock-heavy-swap \
-  --baseline ./data/examples/lock-heavy-swap.baseline.json --fail-on-regression
-```
-
-Explain a rule:
-
-```bash
-cargo run -p locksmith-cli -- explain LOCK008
-```
-
-## Example output
-
-Scanning the intentionally lock-heavy example:
-
-```bash
-cargo run -p locksmith-cli -- scan examples/lock-heavy-swap
-```
+## Example text output
 
 ```text
 Sealevel Locksmith — scan of examples/lock-heavy-swap
@@ -138,39 +84,38 @@ Writable accounts: 9 | Warnings: 3
 Note: lock_score is an account-lock footprint signal, not a security score.
 ```
 
-## Rules overview
+## JSON output
 
-Implemented now: **LOCK001** (possible unnecessary `mut`), **LOCK002**,
-**LOCK003**, **LOCK004**, **LOCK008** (baseline regression), **LOCK009**,
-**LOCK010**. Planned: **LOCK005**–**LOCK007** (remaining accounts, duplicate
-mutable, CPI propagation). See [`docs/rules.md`](docs/rules.md) for the full
-design and the `lock_score` weighting, or run `locksmith explain <RULE_CODE>`.
+```bash
+cargo run -p locksmith-cli -- scan examples/anchor-basic --output json
+```
 
-### LOCK001 is a conservative heuristic
+Each account reports `explicit_mut`, `effective_writable`, `writable_reasons`,
+`explicit_signer_constraint`, `effective_signer`, and `signer_reasons`. See
+[`data/examples/`](data/examples/) for full committed reports.
 
-LOCK001 flags an account marked `#[account(mut)]` when no obvious direct mutation
-was detected in the mapped handler body. It is a **review prompt, not** an
-instruction to remove `mut`. Specifically, it:
+## Markdown output
 
-- is heuristic and does **not** perform full Rust borrow analysis;
-- may miss mutations made through helper functions;
-- may miss mutations through aliases beyond simple `&mut ctx.accounts.x` bindings;
-- suppresses accounts used in CPI-like `to_account_info()` patterns to reduce
-  noisy warnings;
-- only applies to data-bearing accounts (not programs, interfaces, sysvars, or
-  signers).
+```bash
+cargo run -p locksmith-cli -- scan examples/lock-heavy-swap --output markdown \
+  --save ./locksmith-report.md
+```
 
-Always review the account manually before removing `mut`.
+## Baseline and regression checks
 
-## CI usage
+```bash
+cargo run -p locksmith-cli -- baseline examples/lock-heavy-swap \
+  --out ./locksmith-baseline.json
 
-The workspace CI runs `cargo fmt --check`, `cargo clippy -D warnings`,
-`cargo test`, and `cargo build` (see `.github/workflows/ci.yml`).
+cargo run -p locksmith-cli -- check examples/lock-heavy-swap \
+  --baseline ./locksmith-baseline.json --fail-on-regression
+```
 
-To guard against account-footprint regressions in your own program, commit a
-baseline and run `check --fail-on-regression` in a pull-request workflow. It
-exits non-zero when an instruction's writable-account count or `lock_score`
-increases (LOCK008):
+`check` reports **LOCK008** when an instruction's effective writable-account count
+or `lock_score` increases, or when a new lock-heavy instruction appears. With
+`--fail-on-regression` it exits non-zero on a medium/high regression.
+
+## GitHub Actions example
 
 ```yaml
 name: Sealevel Locksmith
@@ -187,21 +132,76 @@ jobs:
       - run: cargo run -p locksmith-cli -- check examples/lock-heavy-swap --baseline data/examples/lock-heavy-swap.baseline.json --fail-on-regression
 ```
 
-## Roadmap
+## Implemented rules
 
-Done: instruction-level reporting, `lock_score`, JSON + Markdown reports,
-baseline/diff with CI exit codes (LOCK008), and `explain`.
+| ID | Name | Severity |
+| --- | --- | --- |
+| LOCK001 | possible_unnecessary_mut | low (medium for heavy data instructions) |
+| LOCK002 | lock_budget_exceeded | medium (> 6), high (> 10) |
+| LOCK003 | mutable_program_account | high |
+| LOCK004 | mutable_sysvar | medium |
+| LOCK008 | account_footprint_regression | medium/high |
+| LOCK009 | high_lock_score | medium |
+| LOCK010 | missing_instruction_mapping | low |
 
-Next:
+Run `locksmith explain <RULE_CODE>` for details, or see [`docs/rules.md`](docs/rules.md).
 
-1. Mutation heuristics for LOCK001 (`#[account(mut)]` with no detected mutation).
-2. CPI writable-propagation heuristics (LOCK007).
-3. Duplicate mutable account and remaining-accounts rules (LOCK005, LOCK006).
-4. A packaged GitHub Action and more example programs.
+## Planned rules
+
+`LOCK005` (remaining_accounts usage), `LOCK006` (duplicate mutable account risk),
+and `LOCK007` (CPI writable propagation) are **planned** and do not run in v0.1.
+`explain` reports them with `Status: planned`.
+
+## Effective writable-account semantics
+
+`effective_writable` is true for `explicit_mut`, `init`, `init_if_needed`,
+`realloc`, `zero`, `close` (the closed account), and for fields referenced as a
+`payer`, `realloc::payer`, or `close` destination. All footprint math
+(`writable_accounts`, `readonly_accounts`, summary totals, `lock_score`, LOCK002,
+baselines, LOCK008, Markdown/text output) uses `effective_writable`. LOCK001 uses
+only `explicit_mut`.
+
+## Effective signer semantics
+
+`effective_signer` is true for the `Signer` type, `#[account(signer)]`, and a
+plain **non-PDA** `init`/`init_if_needed` account (whose new account signs). PDA
+initialization (`seeds = [...]`) and associated-token initialization
+(`associated_token::...`) do **not** imply a normal transaction signer.
+
+## Known limitations
+
+Sealevel Locksmith reports a **static declared** account footprint. Runtime
+account metadata may still differ:
+
+- client-supplied `AccountMeta` values can differ from the static Anchor context;
+- `remaining_accounts` are not fully modeled;
+- CPI behavior is not fully modeled;
+- mutation through helper functions may not be detected;
+- composite account contexts and unsupported syntax may be parsed incompletely;
+- `lock_score` is a hygiene signal, **not** a performance guarantee;
+- **LOCK001 is a review prompt, not** an automatic instruction to remove `mut`.
+
+See [`docs/limitations.md`](docs/limitations.md).
+
+## Security and privacy model
+
+Sealevel Locksmith is a **local, read-only source analyzer**. It never asks for
+private keys or seed phrases, never connects to an RPC or network, and never signs
+or sends transactions. Its findings are **not** security-audit results. See
+[`SECURITY.md`](SECURITY.md).
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md). Before sending a PR:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build --workspace
+```
 
 ## License
 
 Dual-licensed under either of [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT)
 at your option.
-
-[`syn`]: https://docs.rs/syn

@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
@@ -96,12 +96,20 @@ pub fn save(baseline: &Baseline, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Read a baseline JSON file.
+/// Read a baseline JSON file, validating its schema version.
 pub fn load(path: &Path) -> Result<Baseline> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("failed to read baseline {}", path.display()))?;
-    let baseline = serde_json::from_str(&text)
+    let baseline: Baseline = serde_json::from_str(&text)
         .with_context(|| format!("failed to parse baseline {}", path.display()))?;
+    if baseline.schema_version != BASELINE_SCHEMA_VERSION {
+        bail!(
+            "unsupported baseline schema version '{}' in {} (this build supports '{}')",
+            baseline.schema_version,
+            path.display(),
+            BASELINE_SCHEMA_VERSION
+        );
+    }
     Ok(baseline)
 }
 
@@ -157,5 +165,33 @@ mod tests {
         assert_eq!(parsed, baseline);
         assert_eq!(parsed.instructions[0].name, "swap");
         assert_eq!(parsed.generated_at, "2026-06-18T00:00:00Z");
+    }
+
+    #[test]
+    fn load_rejects_malformed_json() {
+        let dir = std::env::temp_dir().join("locksmith_baseline_bad");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("bad.json");
+        std::fs::write(&path, "{ not valid json").unwrap();
+        let err = load(&path).unwrap_err();
+        assert!(err.to_string().contains("parse baseline"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_rejects_unsupported_schema_version() {
+        let dir = std::env::temp_dir().join("locksmith_baseline_ver");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("v2.json");
+        std::fs::write(
+            &path,
+            r#"{"schema_version":"9.9.9","generated_at":"t","project_path":"x","instructions":[]}"#,
+        )
+        .unwrap();
+        let err = load(&path).unwrap_err();
+        assert!(err
+            .to_string()
+            .contains("unsupported baseline schema version"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

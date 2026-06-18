@@ -12,3 +12,7 @@ Cargo.lock.bak
 /locksmith-report.json
 /locksmith-report.md
 /locksmith-baseline.json
+/tmp-baseline.json
+
+# Local install smoke-test directory
+/.tmp-locksmith-install/

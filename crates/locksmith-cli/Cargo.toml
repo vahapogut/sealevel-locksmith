@@ -1,6 +1,8 @@
 [package]
 name = "locksmith-cli"
-description = "Command-line interface for Sealevel Locksmith."
+description = "CLI for analyzing declared writable-account footprints in Solana Anchor programs."
+keywords = ["solana", "anchor", "static-analysis", "cli", "developer-tools"]
+categories = ["development-tools", "command-line-utilities"]
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,7 +14,7 @@ name = "locksmith"
 path = "src/main.rs"
 
 [dependencies]
-locksmith-analyzer = { path = "../locksmith-analyzer" }
-locksmith-report = { path = "../locksmith-report" }
+locksmith-analyzer = { path = "../locksmith-analyzer", version = "0.1.0" }
+locksmith-report = { path = "../locksmith-report", version = "0.1.0" }
 clap.workspace = true
 anyhow.workspace = true
